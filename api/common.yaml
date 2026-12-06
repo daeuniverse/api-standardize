@@ -30,6 +30,13 @@ headers:
       type: string
       minLength: 1
 parameters:
+  Mac:
+    name: mac
+    in: query
+    description: Source MAC address such as aa:bb:cc:dd:ee:ff, compared case-insensitively; applied with type and src before limit. Connections with a null src_mac never match.
+    schema:
+      type: string
+    example: aa:bb:cc:dd:ee:ff
   Detail:
     name: detail
     in: query

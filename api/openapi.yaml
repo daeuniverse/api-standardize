@@ -156,6 +156,8 @@ components:
     ETag:
       $ref: ./common.yaml#/headers/ETag
   parameters:
+    Mac:
+      $ref: ./common.yaml#/parameters/Mac
     Detail:
       $ref: ./common.yaml#/parameters/Detail
     Limit1000:
