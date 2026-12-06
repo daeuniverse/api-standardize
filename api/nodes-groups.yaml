@@ -664,12 +664,12 @@ paths:
           $ref: ./openapi.yaml#/components/responses/Unauthorized
         "403":
           $ref: ./openapi.yaml#/components/responses/Forbidden
-          description: The group is declared in a source the API cannot write (permission_denied); nothing is removed.
+          description: No writable source declares the group (permission_denied, details.reason not_source_owned); nothing is removed.
         "404":
           $ref: ./openapi.yaml#/components/responses/NotFound
         "409":
           $ref: ./openapi.yaml#/components/responses/Conflict
-          description: A routing rule, the routing fallback, a DNS routing rule or another group still names the group, or the configuration changed while the delete was being admitted (state_conflict); nothing is removed. After a concurrent change, read the group back and retry.
+          description: A routing rule, the routing fallback, a DNS routing rule, another group, a download route or a provider's download detour still names the group; the group is declared more than once (details.reason declared_more_than_once, details.sources lists the source paths); or the configuration changed while the delete was being admitted (state_conflict). Nothing is removed. For a reference, details may hold the optional, informative keys routing_rules (1-based ordinals into routing.rules), routing_fallback (boolean, always present), dns_upstreams, groups, download_routes (assets.route, assets.geodata.route) and providers (ids whose download_detour names the group); empty lists are omitted. After a concurrent change, read the group back and retry.
         "413":
           $ref: ./openapi.yaml#/components/responses/TooLarge
         "503":
