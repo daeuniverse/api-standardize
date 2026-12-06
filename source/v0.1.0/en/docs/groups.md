@@ -231,6 +231,43 @@ current selection is returned unchanged. A selector group returns `409 state_con
 
 {% api_example clearGroupOverride 200 automatic_again %}
 
+## DELETE /api/v1/groups/{group_id}
+
+Requires `resources.groups.can_delete`; otherwise it returns
+`404 capability_not_supported`.
+
+{% api_request deleteGroup %}
+
+{% api_example deleteGroup 200 deleted %}
+
+Deletion removes the group's declaration from the source that declares it,
+advances the configuration revision and emits `generation.changed`. It is
+idempotent: an unknown id returns `deleted` 0. A group that no writable source
+declares returns `403 permission_denied` with `details.reason`
+`not_source_owned`. A group declared more than once returns
+`409 state_conflict` with `details.reason` `declared_more_than_once` and
+`details.sources`, the source paths, because removing one declaration would let
+another take effect. While a routing rule, the routing fallback, a DNS routing
+rule, another group, a download route or a provider's download detour still
+names the group, the delete returns `409 state_conflict` and removes nothing.
+Its `details` may list the references in these optional, informative fields;
+empty lists are omitted:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `routing_rules` | array of integers | 1-based ordinals into `routing.rules`. |
+| `routing_fallback` | boolean | Whether the routing fallback names the group; present even when false. |
+| `dns_upstreams` | array of strings | DNS upstream names. |
+| `groups` | array of strings | Group ids. |
+| `download_routes` | array of strings | Setting paths: `assets.route` or `assets.geodata.route`. |
+| `providers` | array of strings | Provider or subscription ids whose `download_detour` names the group. |
+
+A server returns `200` once the change is active, or `202 Accepted` with a
+`group_delete` [operation](operations.html) when it activates the change
+asynchronously; the operation's result is the same `deleted` count. For failed
+activations, see
+[activation outcomes](errors.html#Activation-outcomes).
+
 ## Group probes
 
 Use [`POST /api/v1/probes`](probes.html) with a group target. Results preserve

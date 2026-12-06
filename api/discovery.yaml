@@ -208,6 +208,7 @@ paths:
                         config_patch: true
                         selection: true
                         max_patch_operations: 32
+                        can_delete: true
                       probes:
                         available: true
                         targets: [ node, group ]
@@ -758,6 +759,9 @@ schemas:
               max_patch_operations:
                 type: integer
                 minimum: 1
+              can_delete:
+                type: boolean
+                description: DELETE /groups/{group_id} is implemented. A delete is a configuration write, so true requires resources.config.writable. Absent means false.
           probes:
             type: object
             required: [ available ]

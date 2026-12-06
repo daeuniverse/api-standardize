@@ -358,6 +358,8 @@ components:
       $ref: ./nodes-groups.yaml#/schemas/NodeCreateSucceededOperation
     NodeDeleteSucceededOperation:
       $ref: ./nodes-groups.yaml#/schemas/NodeDeleteSucceededOperation
+    GroupDeleteSucceededOperation:
+      $ref: ./nodes-groups.yaml#/schemas/GroupDeleteSucceededOperation
     ProviderCreate:
       $ref: ./providers.yaml#/schemas/ProviderCreate
     NodeCreate:
@@ -608,7 +610,7 @@ components:
       $ref: ./dns.yaml#/schemas/DeleteMatchingCount
     OperationKind:
       type: string
-      enum: [ probe, reload, suspend, resume, group_update, provider_refresh, geodata_update, node_create, node_delete, provider_create, provider_delete ]
+      enum: [ probe, reload, suspend, resume, group_update, group_delete, provider_refresh, geodata_update, node_create, node_delete, provider_create, provider_delete ]
     OperationAccepted:
       $ref: ./operations-probes.yaml#/schemas/OperationAccepted
     Operation:
@@ -625,6 +627,7 @@ components:
         - $ref: ./openapi.yaml#/components/schemas/GeoDataUpdateSucceededOperation
         - $ref: ./openapi.yaml#/components/schemas/NodeCreateSucceededOperation
         - $ref: ./openapi.yaml#/components/schemas/NodeDeleteSucceededOperation
+        - $ref: ./openapi.yaml#/components/schemas/GroupDeleteSucceededOperation
         - $ref: ./openapi.yaml#/components/schemas/ProviderCreateSucceededOperation
         - $ref: ./openapi.yaml#/components/schemas/ProviderDeleteSucceededOperation
     QueuedOperation:
