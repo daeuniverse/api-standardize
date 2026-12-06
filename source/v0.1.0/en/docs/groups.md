@@ -245,6 +245,26 @@ current selection is returned unchanged. A selector group returns `409 state_con
 
 {% api_example clearGroupOverride 200 automatic_again %}
 
+## DELETE /api/v1/groups/{group_id}
+
+Requires `resources.groups.can_delete`; otherwise it returns
+`404 capability_not_supported`.
+
+{% api_request deleteGroup %}
+
+{% api_example deleteGroup 200 deleted %}
+
+Deletion removes the group's declaration from the source that declares it,
+advances the configuration revision and emits `generation.changed`. It is
+idempotent: an unknown id returns `deleted` 0. A group declared in a source the
+API cannot write returns `403 permission_denied`. While a routing rule, the
+routing fallback, a DNS routing rule or another group still names the group,
+the delete returns `409` and removes nothing. A server returns `200` once the
+change is active, or `202 Accepted` with a `group_delete`
+[operation](operations.html) when it activates the change asynchronously; the
+operation's result is the same `deleted` count. For failed activations, see
+[activation outcomes](errors.html#Activation-outcomes).
+
 ## Group probes
 
 Use [`POST /api/v1/probes`](probes.html) with a group target. Results preserve

@@ -62,7 +62,9 @@ separately from invalidation events.
 `can_manage` means the engine owns a writable main source and implements
 provider create and delete. `create_unfetched: true` means a created provider
 is not fetched until refresh. `nodes` advertises `can_manage` on the same terms
-for inline nodes. `geodata` advertises `can_update` and the `assets` it reports
+for inline nodes. `groups` advertises the optional `can_delete`: the engine
+implements group deletion and owns a writable configuration; absent means false.
+`geodata` advertises `can_update` and the `assets` it reports
 (`geosite`, `geoip`); update requires `control` and the operation resource.
 `geodata.configurable_sources: true` means the download URLs and automatic
 updates are managed through `geodata` in runtime settings and `GET /geodata`
