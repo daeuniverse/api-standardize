@@ -46,10 +46,10 @@
   resolved "https://registry.yarnpkg.com/@csstools/css-tokenizer/-/css-tokenizer-3.0.4.tgz#333fedabc3fd1a8e5d0100013731cf19e6a8c5d3"
   integrity sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==
 
-"@redocly/cli@2.86.0":
-  version "2.86.0"
-  resolved "https://registry.yarnpkg.com/@redocly/cli/-/cli-2.86.0.tgz#689a43adc42efca60a0bac26b0143cc36ad64f38"
-  integrity sha512-Nqe9BVBCpPgA+QS6DlSHEhKeuspq0nwgsR5PqWcqOYCBOJW07oM0q+ds33mH4Y+JqKa/ieYyBrjcgLKIYMuDWA==
+"@redocly/cli@2.87.0":
+  version "2.87.0"
+  resolved "https://registry.yarnpkg.com/@redocly/cli/-/cli-2.87.0.tgz#fd99c9fb8f8fc6d6b780cfb0e8831842b8900107"
+  integrity sha512-A9JrwT846WC6ONTtkvxzxE1TXJjMqZQrDRcSTA9VOq9IZyt7oi/W5R+fgLc/aD7MdaQAe8V4s6ogBslAxtiSyQ==
 
 "@types/trusted-types@^2.0.7":
   version "2.0.7"
