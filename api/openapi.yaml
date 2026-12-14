@@ -144,6 +144,24 @@ paths:
     $ref: ./operations-probes.yaml#/paths/~1api~1v1~1operations~1resume
   /api/v1/operations/{operation_id}:
     $ref: ./operations-probes.yaml#/paths/~1api~1v1~1operations~1{operation_id}
+  /api/v1/x-honk/nodes/{node_id}/share-link:
+    $ref: ./nodes-groups.yaml#/paths/~1api~1v1~1x-honk~1nodes~1{node_id}~1share-link
+  /api/v1/x-honk/providers/{provider_id}:
+    $ref: ./providers.yaml#/paths/~1api~1v1~1x-honk~1providers~1{provider_id}
+  /api/v1/x-honk/config/export:
+    $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1export
+  /api/v1/x-honk/config/import:
+    $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1import
+  /api/v1/x-honk/config/revisions:
+    $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1revisions
+  /api/v1/x-honk/config/revisions/{number}:
+    $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1revisions~1{number}
+  /api/v1/x-honk/config/revisions/{number}/activate:
+    $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1revisions~1{number}~1activate
+  /api/v1/x-honk/runtime/mode:
+    $ref: ./runtime.yaml#/paths/~1api~1v1~1x-honk~1runtime~1mode
+  /api/v1/x-honk/runtime/usage:
+    $ref: ./runtime.yaml#/paths/~1api~1v1~1x-honk~1runtime~1usage
 components:
   securitySchemes:
     bearerAuth:
@@ -221,6 +239,8 @@ components:
       $ref: ./common.yaml#/responses/ErrorResponseCommon
     EventCursorExpired:
       $ref: ./common.yaml#/responses/EventCursorExpired
+    HonkRuntimeMode:
+      $ref: ./common.yaml#/responses/HonkRuntimeMode
   schemas:
     EmptyObject:
       $ref: ./common.yaml#/schemas/EmptyObject
@@ -681,6 +701,36 @@ components:
       $ref: ./flow-steps.yaml#/schemas/StepCommon
     OperationCommon:
       $ref: ./operations-probes.yaml#/schemas/OperationCommon
+    HonkRevision:
+      $ref: ./config.yaml#/schemas/HonkRevision
+    HonkRevisionList:
+      $ref: ./config.yaml#/schemas/HonkRevisionList
+    HonkRevisionDetail:
+      $ref: ./config.yaml#/schemas/HonkRevisionDetail
+    HonkMode:
+      $ref: ./runtime.yaml#/schemas/HonkMode
+    HonkUsage:
+      $ref: ./runtime.yaml#/schemas/HonkUsage
+    MaskedHttpUrl:
+      $ref: ./nodes-groups.yaml#/schemas/MaskedHttpUrl
+    GroupNamePatch:
+      $ref: ./nodes-groups.yaml#/schemas/GroupNamePatch
+    GroupMembersPatch:
+      $ref: ./nodes-groups.yaml#/schemas/GroupMembersPatch
+    ExitPatch:
+      $ref: ./nodes-groups.yaml#/schemas/ExitPatch
+    TcpUdpAffinityPatch:
+      $ref: ./nodes-groups.yaml#/schemas/TcpUdpAffinityPatch
+    ConnectionOwnerUid:
+      $ref: ./flows.yaml#/schemas/ConnectionOwnerUid
+    DnsPolicyStep:
+      $ref: ./flow-steps.yaml#/schemas/DnsPolicyStep
+    SourceByteRange:
+      $ref: ./rules.yaml#/schemas/SourceByteRange
+    DnsPipelineRules:
+      $ref: ./dns.yaml#/schemas/DnsPipelineRules
+    HonkSubscriptionSettings:
+      $ref: ./settings.yaml#/schemas/HonkSubscriptionSettings
   examples:
     FlowUpdated:
       $ref: ./events.yaml#/examples/FlowUpdated

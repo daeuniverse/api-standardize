@@ -33,9 +33,10 @@ parameters:
   Mac:
     name: mac
     in: query
-    description: Source MAC address such as aa:bb:cc:dd:ee:ff, compared case-insensitively; applied with type and src before limit. Connections with a null src_mac never match.
+    description: Exact source MAC, case insensitive. Unknown MACs never match. Invalid values return 400 even with all=true.
     schema:
       type: string
+      pattern: '^(?:[0-9a-fA-F]{12}|(?:[0-9a-fA-F]{4}\.){2}[0-9a-fA-F]{4}|(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|(?:[0-9a-fA-F]{2}-){5}[0-9a-fA-F]{2})$'
     example: aa:bb:cc:dd:ee:ff
   Detail:
     name: detail
@@ -496,6 +497,29 @@ responses:
               Content-Type: application/json
               Cache-Control: no-store
               X-Content-Type-Options: nosniff
+  HonkRuntimeMode:
+    description: Published runtime mode and target identity
+    headers:
+      Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+      X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [mode, source, revision, writable, target]
+          properties:
+            mode: {$ref: './openapi.yaml#/components/schemas/HonkMode'}
+            source: {type: string, enum: [config, runtime]}
+            revision: {type: integer, minimum: 0}
+            writable: {type: boolean}
+            target:
+              type: [object, 'null']
+              required: [kind, id, name, available]
+              properties:
+                kind: {type: string, enum: [group, node]}
+                id: {type: string, minLength: 1}
+                name: {type: string, description: Display name with listener secrets masked.}
+                available: {type: boolean, description: The pinned identity exists in the active configuration.}
 schemas:
   EmptyObject:
     type: object

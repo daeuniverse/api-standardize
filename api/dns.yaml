@@ -4,12 +4,7 @@ paths:
       operationId: queryDns
       tags: [ DNS ]
       summary: Execute a routed diagnostic DNS query
-      description: >-
-        POST because the query has side effects: it sends live DNS traffic and,
-        with cache_mode normal, writes the runtime cache. The name, types and
-        upstream travel in the JSON body, not in the URL. Requires
-        resources.dns_query.available; without it the request returns 404
-        capability_not_supported.
+      description: 'Executes a live diagnostic without client routing projection. Normal mode can write the answer cache. Optional upstream and resolver targets are mutually exclusive (400); an unknown target is unsupported (422). Paused DNS returns 503.'
       x-permission: control
       security:
         - bearerAuth: []
@@ -64,6 +59,7 @@ paths:
                             class: IN
                             ttl: 600
                             data: 93.184.216.34
+                        resolver: alidns
                       - type: AAAA
                         cached: false
                         cache_entry_id: null
@@ -77,6 +73,7 @@ paths:
                           name: example.com.
                           type: AAAA
                         answers: []
+                        resolver: alidns
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -176,6 +173,8 @@ paths:
                             ttl: 3600
                         expires_at: 2026-08-15T13:00:00Z
                         stale_until: null
+                        resolver: alidns
+                        winning_view: {prefer: 'off', project: true}
                       - entry_id: dns-entry-01HZX4K8W6
                         domain: missing.example.com.
                         type: A
@@ -184,6 +183,8 @@ paths:
                         answers: []
                         expires_at: 2026-08-15T12:05:00Z
                         stale_until: 2026-08-15T12:06:00Z
+                        resolver: googledns
+                        winning_view: {prefer: ipv4, project: false}
                     total: 1024
                     next_cursor: eyJvZmZzZXQiOjEwMH0
                     usage:
@@ -474,12 +475,10 @@ paths:
       tags: [ DNS ]
       summary: Read the running generation's DNS routing rules
       description: |
-        Requires resources.dns_rules.available. Return the DNS routing rules of the
-        running generation, which is the accepted configuration, as two ordered lists:
-        request rules pick how a query is resolved, and response rules decide whether
-        an answer is accepted, rejected or re-queried. Each list is in evaluation order
-        and ends with exactly one fallback entry. A fallback the configuration does not
-        write still appears, with the engine's default action and a null source.
+        Read the accepted generation, not an execution trace. The compatibility request and
+        response lists each end in exactly one fallback. Flat routing, node_host, and each
+        named resolver's response declarations are separate ordered lists. A missing node_host
+        fallback does not claim unmatched hosts. Source spans are original UTF-8 byte offsets.
         A rule the configuration parser omitted with a diagnostic is not listed.
         This resource is read-only. Rules are edited by replacing the source that holds
         them with PUT /api/v1/config/sources/{source_id}, the same as traffic rules;
@@ -564,6 +563,9 @@ paths:
                         upstream: null
                         source: null
                         kind: fallback
+                    routing: []
+                    node_host: []
+                    resolvers: []
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -634,6 +636,11 @@ schemas:
         type: string
         enum: [ normal, bypass ]
         default: normal
+      resolver:
+        type: string
+        minLength: 1
+        description: Force a configured named resolver; names use ASCII case folding.
+    not: {required: [upstream, resolver]}
   DnsQueryLimits:
     type: object
     required: [ max_types_per_request, query_timeout_ms, max_response_bytes, per_principal_requests_per_minute, global_requests_per_minute ]
@@ -694,7 +701,7 @@ schemas:
         type: [ string, "null" ]
   DnsQueryResult:
     type: object
-    required: [ type, cached, cache_entry_id, upstream, route, status, elapsed_ms, question ]
+    required: [ type, cached, cache_entry_id, upstream, resolver, route, status, elapsed_ms, question ]
     properties:
       type:
         $ref: ./openapi.yaml#/components/schemas/DnsRecordType
@@ -719,6 +726,9 @@ schemas:
         type: array
         items:
           $ref: ./openapi.yaml#/components/schemas/DnsAnswer
+      resolver:
+        type: [string, 'null']
+        description: Identity of the resolver that produced the result, or null without an answer.
   DnsQueryResponse:
     type: object
     required: [ domain, cache_mode, query_time, results ]
@@ -748,7 +758,7 @@ schemas:
         type: boolean
   DnsCacheEntry:
     type: object
-    required: [ entry_id, domain, type, class, status, expires_at, stale_until ]
+    required: [ entry_id, domain, type, class, status, expires_at, stale_until, resolver, winning_view ]
     properties:
       entry_id:
         type: string
@@ -773,6 +783,13 @@ schemas:
         $ref: ./openapi.yaml#/components/schemas/Timestamp
       stale_until:
         $ref: ./openapi.yaml#/components/schemas/NullableTimestamp
+      resolver: {type: string, minLength: 1}
+      winning_view:
+        type: object
+        required: [prefer, project]
+        properties:
+          prefer: {enum: ['off', ipv4, ipv6]}
+          project: {type: boolean}
   DnsCacheList:
     type: object
     required: [ observed_at, coverage, entries, total, next_cursor ]
@@ -903,7 +920,7 @@ schemas:
           type: "null"
   DnsRuleList:
     type: object
-    required: [ generation_id, request, response ]
+    required: [ generation_id, request, response, routing, node_host, resolvers ]
     properties:
       generation_id:
         type: string
@@ -944,6 +961,16 @@ schemas:
         minContains: 1
         maxContains: 1
         description: Response rules in evaluation order with unique rule_id and index values, ending with exactly one fallback entry.
+      routing: {$ref: './openapi.yaml#/components/schemas/DnsPipelineRules'}
+      node_host: {$ref: './openapi.yaml#/components/schemas/DnsPipelineRules'}
+      resolvers:
+        type: array
+        items:
+          type: object
+          required: [resolver, response]
+          properties:
+            resolver: {type: string, minLength: 1}
+            response: {$ref: './openapi.yaml#/components/schemas/DnsPipelineRules'}
   DeleteCount:
     type: object
     required: [ deleted ]
@@ -961,3 +988,14 @@ schemas:
       deleted:
         type: integer
         minimum: 0
+  DnsPipelineRules:
+    type: array
+    items:
+      type: object
+      required: [index, kind, expression, target, source]
+      properties:
+        index: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+        kind: {enum: [rule, fallback]}
+        expression: {type: string, minLength: 1}
+        target: {type: string, minLength: 1, description: 'Normalized stage list in JSON text.'}
+        source: {$ref: './openapi.yaml#/components/schemas/RuleSource'}

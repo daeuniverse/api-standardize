@@ -54,6 +54,10 @@ paths:
                             avg10_ms: null
                             observed_at: 2026-08-15T10:00:00Z
                             error: null
+                        server: example.com
+                        port: 443
+                        tls: true
+                        hops: null
                     next_cursor: null
                   x-headers:
                     Content-Type: application/json
@@ -76,14 +80,14 @@ paths:
     post:
       operationId: createNode
       tags: [ Nodes ]
-      summary: Add an inline node from a share link
+      summary: Add an inline node from a share link or ordered chain hops
       description: |
         Requires resources.nodes.can_manage; otherwise returns 404
-        capability_not_supported. The engine parses the link with its own
-        share-link support, writes it into the node section of its managed main
-        source under the given name, advances the configuration revision and emits
-        generation.changed. The response does not echo the link; the source text
-        returns it as written (see Visibility in API Configuration). A link the engine
+        capability_not_supported. Supply exactly one of link or hops. The engine
+        parses the link or binds the ordered physical hop names against the assembled
+        configuration, writes the named declaration into its managed main source,
+        advances the revision and emits generation.changed. The source text retains
+        the submitted link (see Visibility in API Configuration). A link the engine
         cannot parse returns 422 unsupported_value with a sanitized reason in
         error.message. A name already in use, or a configuration change while the
         create is being admitted, returns 409 state_conflict. The node belongs to the
@@ -171,6 +175,10 @@ paths:
                     provider_id: inline
                     group_ids: [ group-proxy ]
                     health: []
+                    server: example.com
+                    port: 443
+                    tls: true
+                    hops: null
                   x-headers:
                     Content-Type: application/json
                     Location: /api/v1/nodes/node-hk-03
@@ -314,6 +322,10 @@ paths:
                     provider_id: inline
                     group_ids: [ group-proxy ]
                     health: []
+                    server: example.com
+                    port: 443
+                    tls: true
+                    hops: null
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -413,7 +425,7 @@ paths:
           $ref: ./openapi.yaml#/components/responses/NotFound
         "409":
           $ref: ./openapi.yaml#/components/responses/Conflict
-          description: A group or the routing final outbound still names the node, or the configuration changed while the delete was being admitted (state_conflict); nothing is removed. Filter-matched membership is not a reference. After a concurrent change, read the node back and retry.
+          description: A group final or exit, another chain's hops, or the routing final outbound still references the node, or the configuration changed during deletion (state_conflict). Filter-matched membership permits deletion.
         "413":
           $ref: ./openapi.yaml#/components/responses/TooLarge
         "503":
@@ -453,6 +465,7 @@ paths:
                       selection:
                         tcp_member_id: node-hk-01
                         udp_member_id: null
+                      exit: null
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -519,6 +532,9 @@ paths:
                       tolerance: 50
                       idle_timeout: null
                       interrupt_connections: false
+                      member_ids: [node-hk-01, group-jp]
+                      exit: null
+                      tcp_udp_affinity: null
                     runtime:
                       selection:
                         tcp:
@@ -552,7 +568,7 @@ paths:
                       can_select: false
                       can_override: true
                       supports_nested_groups: true
-                      mutable_config: [ policy, default_member_id, final_outbound, check_url, check_interval, tolerance, idle_timeout, interrupt_connections ]
+                      mutable_config: [ policy, name, member_ids, default_member_id, final_outbound, exit, check_url, check_interval, tolerance, idle_timeout, interrupt_connections, tcp_udp_affinity ]
                       probe_transports: [ tcp, udp ]
                   x-headers:
                     Content-Type: application/json
@@ -574,9 +590,9 @@ paths:
     get:
       operationId: getGroupConfig
       tags: [ Groups ]
-      summary: Read the group's policy and configured options
+      summary: Read the group's name, policy and configured options
       description: |
-        Returns the group's policy and config, the same values GET
+        Returns the group's name, policy and config, the same values GET
         /groups/{group_id} embeds, as the target document of PATCH. The ETag is
         the configuration-wide revision in double quotes; it changes only with
         an accepted configuration change.
@@ -613,6 +629,10 @@ paths:
                       tolerance: 50
                       idle_timeout: null
                       interrupt_connections: false
+                      member_ids: [node-hk-01, group-jp]
+                      exit: null
+                      tcp_udp_affinity: null
+                    name: proxy
                   x-headers:
                     Content-Type: application/json
                     ETag: '"17"'
@@ -645,6 +665,7 @@ paths:
         unsupported_value. Requires resources.groups.config_patch. If-Match carries the
         configuration-wide revision from the ETag of GET; see
         [Groups](/v0.1.0/en/docs/groups.html) for 412 and 409.
+        Replacing member_ids materializes the direct members as static filters. An empty selection or an inexpressible set is refused before writing. Renaming updates source references together; the group_update result identifies the newly published group.
       x-permission: control
       security:
         - bearerAuth: []
@@ -763,9 +784,15 @@ paths:
           $ref: ./openapi.yaml#/components/responses/Unprocessable
         "428":
           $ref: ./openapi.yaml#/components/responses/PreconditionRequired
-        "503":
-          $ref: ./openapi.yaml#/components/responses/Unavailable
-          description: The change could not be queued (temporarily_unavailable); nothing is written. Retry after Retry-After.
+        '503':
+          description: A pre-write unavailability may be retried. If source replacement already began, details.written is true and committed is false; inspect the files instead of retrying automatically.
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+            Retry-After: {description: Only when retry is safe., schema: {type: integer, minimum: 1}}
+          content:
+            application/json:
+              schema: {$ref: './openapi.yaml#/components/schemas/ErrorResponse'}
   /api/v1/groups/{group_id}/selection:
     parameters:
       - $ref: ./openapi.yaml#/components/parameters/GroupId
@@ -896,6 +923,36 @@ paths:
         "503":
           $ref: ./openapi.yaml#/components/responses/Unavailable
           description: The runtime control owner is unavailable or did not confirm the transition (temporarily_unavailable). The override may have been cleared; read the group back before retrying after Retry-After.
+  /api/v1/x-honk/nodes/{node_id}/share-link:
+    parameters:
+      - $ref: './openapi.yaml#/components/parameters/NodeId'
+    get:
+      operationId: getHonkNodeShareLink
+      tags: [Nodes]
+      summary: Export one accepted node as a credential-bearing share URI
+      description: Virtual nodes and settings the import dialect cannot preserve return 422. Listener secrets in display names are masked; secrets in dial parameters prevent export.
+      x-permission: observe
+      security: [{bearerAuth: []}, {}]
+      responses:
+        '200':
+          description: A share link for the accepted dial configuration
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [link]
+                properties:
+                  link: {type: string, minLength: 1}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
 schemas:
   HealthObservation:
     type: object
@@ -944,7 +1001,7 @@ schemas:
               type: "null"
   Node:
     type: object
-    required: [ id, name, protocol, subscription_tag, group_ids, health ]
+    required: [ id, name, protocol, server, port, tls, hops, subscription_tag, group_ids, health ]
     properties:
       id:
         type: string
@@ -975,6 +1032,21 @@ schemas:
         description: Latest observations, unique by (transport, purpose, measurement, ip_version, warmth) within this node.
         items:
           $ref: ./openapi.yaml#/components/schemas/HealthObservation
+      server:
+        type: [string, 'null']
+        description: Configured endpoint hostname or unbracketed IP literal.
+      port:
+        type: [integer, 'null']
+        minimum: 1
+        maximum: 65535
+      tls:
+        type: [boolean, 'null']
+        description: Whether the protocol uses TLS or REALITY. Null for built-ins and chains.
+      hops:
+        type: [array, 'null']
+        items:
+          type: string
+        description: Configured chain hop names in entry-to-exit order.
   NodeCreateSucceededOperation:
     allOf:
       - $ref: ./openapi.yaml#/components/schemas/OperationCommon
@@ -1008,7 +1080,7 @@ schemas:
   NodeCreate:
     type: object
     additionalProperties: false
-    required: [ name, link ]
+    required: [ name ]
     properties:
       name:
         type: string
@@ -1020,6 +1092,17 @@ schemas:
         minLength: 1
         maxLength: 8192
         description: A share link in a scheme the engine parses (for example vless, vmess, trojan, ss); stored in the managed main source, whose text returns it as written.
+      hops:
+        type: array
+        minItems: 2
+        maxItems: 4
+        items:
+          type: string
+          minLength: 1
+        description: Names of physical nodes in entry-to-exit order, resolved during activation.
+    oneOf:
+      - required: [link]
+      - required: [hops]
   NodeList:
     type: object
     required: [ observed_at, nodes, next_cursor ]
@@ -1066,10 +1149,23 @@ schemas:
       kind:
         type: string
         enum: [ node, group ]
+      coverage:
+        type: object
+        description: Evidence for this immediate member in the Score group's reported aggregate verification snapshot. Absent for other policies.
+        required: [state, usable, question]
+        properties:
+          state: {type: string, enum: [evaluated, pending, unevaluated, excluded]}
+          usable: {type: boolean}
+          question: {type: string, enum: [none, availability, response, qualification, recovery]}
+      probe_rtt_ms: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt', readOnly: true, description: Score detail only. Last measured probe RTT in milliseconds; never dial latency.}
+      fail_streak: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt', readOnly: true, description: Consecutive failures of this registered Score leaf.}
+      sustained_tx_bps: {$ref: './openapi.yaml#/components/schemas/NullableUInt64', readOnly: true, description: Recent transmit rate in bits per second.}
+      sustained_rx_bps: {$ref: './openapi.yaml#/components/schemas/NullableUInt64', readOnly: true, description: Recent receive rate in bits per second.}
+      avoided_targets: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt', readOnly: true, description: Number of currently avoided targets; no target identifiers are exposed.}
   GroupConfig:
     type: object
     description: The group's own configured options, patched through PATCH /groups/{group_id}/config. For an option the engine supports, null means the group sets no value of its own and the engine's inheritance and defaults apply. Engine-only options go in a nested x-<engine> member, for example config["x-dae"].check_addresses; GET reports these members and they are not patch targets. Other unlisted keys are not allowed.
-    required: [ default_member_id, final_outbound, check_url, check_interval, tolerance, idle_timeout, interrupt_connections ]
+    required: [ member_ids, default_member_id, final_outbound, exit, check_url, check_interval, tolerance, idle_timeout, interrupt_connections, tcp_udp_affinity ]
     additionalProperties: false
     patternProperties:
       ^x-[a-z][a-z0-9]*$:
@@ -1081,10 +1177,10 @@ schemas:
       final_outbound:
         type: [ string, "null" ]
       check_url:
-        description: The one health-check URL. Engines probe this URL only; there is no list of URLs.
+        description: The one health-check URL. Engines probe this URL only; there is no list of URLs. The value read back may be masked, so it is a MaskedHttpUrl rather than a SafeHttpUrl.
         oneOf:
           - type: "null"
-          - $ref: ./openapi.yaml#/components/schemas/SafeHttpUrl
+          - $ref: ./openapi.yaml#/components/schemas/MaskedHttpUrl
       check_interval:
         type: [ integer, "null" ]
         minimum: 1
@@ -1100,15 +1196,29 @@ schemas:
       interrupt_connections:
         type: [ boolean, "null" ]
         description: Whether changing the selection closes connections through the previous member. Null means the group sets no value of its own, or the engine has no such option.
+      member_ids:
+        type: array
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+        description: Direct node and subgroup IDs in runtime order. Writing this list replaces dynamic filters with explicit members.
+      exit: &groupExit
+        type: [string, 'null']
+        description: Name of the group's configured exit node.
+      tcp_udp_affinity:
+        type:
+          - boolean
+          - 'null'
+        description: Prefer an eligible TCP choice for automatic UDP selection. Null uses the engine default (true).
   GroupConfigDocument:
     type: object
-    description: The group's policy and configured options, the target document of PATCH /groups/{group_id}/config.
-    required: [ policy, config ]
+    description: The group's name, policy and configured options, the target document of PATCH /groups/{group_id}/config.
+    required: [ name, policy, config ]
     properties:
       policy:
         $ref: ./openapi.yaml#/components/schemas/GroupPolicy
       config:
         $ref: ./openapi.yaml#/components/schemas/GroupConfig
+      name: {type: string, minLength: 1}
   SafeHttpUrl:
     type: string
     format: uri
@@ -1178,6 +1288,29 @@ schemas:
         type: array
         items:
           $ref: ./openapi.yaml#/components/schemas/GroupHealthObservation
+      score:
+        type: object
+        description: Score group detail only. Counters sum this group's TCP and UDP scopes; coverage counts distinct candidate leaves from TCP verification, or UDP if TCP has no snapshot.
+        required: [connections_started, trials_succeeded, trials_failed, trials_cancelled, coverage]
+        properties:
+          connections_started: {$ref: './openapi.yaml#/components/schemas/UInt64', description: Original business starts plus trial starts.}
+          trials_succeeded: {$ref: './openapi.yaml#/components/schemas/UInt64'}
+          trials_failed: {$ref: './openapi.yaml#/components/schemas/UInt64'}
+          trials_cancelled: {$ref: './openapi.yaml#/components/schemas/UInt64'}
+          last_switch_reason:
+            readOnly: true
+            enum: [initial, failover, wave_promotion, dial_promotion, slow_escape, canary_rollback, reload_eviction, null]
+            description: Most recent actual winner change across both networks. TCP wins a monotonic tie.
+          last_switch_at: {$ref: './openapi.yaml#/components/schemas/NullableTimestamp', readOnly: true, description: UTC time captured with last_switch_reason; both are null before the first switch.}
+          canary_rollbacks: {$ref: './openapi.yaml#/components/schemas/UInt64', readOnly: true, description: Saturating total of actual TCP and UDP canary rollbacks.}
+          coverage:
+            type: object
+            required: [candidates, evaluated, unevaluated, pending]
+            properties:
+              candidates: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+              evaluated: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+              unevaluated: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+              pending: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
   GroupCapabilities:
     type: object
     required: [ can_select, can_override, supports_nested_groups, mutable_config, probe_transports ]
@@ -1195,7 +1328,7 @@ schemas:
         uniqueItems: true
         items:
           type: string
-          enum: [ policy, default_member_id, final_outbound, check_url, check_interval, tolerance, idle_timeout, interrupt_connections ]
+          enum: [ policy, name, member_ids, default_member_id, final_outbound, exit, check_url, check_interval, tolerance, idle_timeout, interrupt_connections, tcp_udp_affinity ]
       probe_transports:
         type: array
         uniqueItems: true
@@ -1232,7 +1365,7 @@ schemas:
         $ref: ./openapi.yaml#/components/schemas/GroupCapabilities
   GroupSummary:
     type: object
-    required: [ id, name, icon, config_revision, policy, member_count, selection ]
+    required: [ id, name, icon, config_revision, policy, exit, member_count, selection ]
     properties:
       id:
         type: string
@@ -1261,6 +1394,7 @@ schemas:
             type: [ string, "null" ]
           udp_member_id:
             type: [ string, "null" ]
+      exit: *groupExit
   GroupList:
     type: array
     items:
@@ -1270,16 +1404,20 @@ schemas:
     minItems: 1
     items:
       oneOf:
-        - $ref: ./openapi.yaml#/components/schemas/PolicyPatch
-        - $ref: ./openapi.yaml#/components/schemas/MemberIdPatch
-        - $ref: ./openapi.yaml#/components/schemas/OutboundPatch
-        - $ref: ./openapi.yaml#/components/schemas/CheckUrlPatch
-        - $ref: ./openapi.yaml#/components/schemas/PositiveIntegerPatch
-        - $ref: ./openapi.yaml#/components/schemas/TolerancePatch
-        - $ref: ./openapi.yaml#/components/schemas/IdleTimeoutPatch
-        - $ref: ./openapi.yaml#/components/schemas/InterruptPatch
-        - $ref: ./openapi.yaml#/components/schemas/RemovePatch
-        - $ref: ./openapi.yaml#/components/schemas/CopyMovePatch
+        - $ref: './openapi.yaml#/components/schemas/PolicyPatch'
+        - $ref: './openapi.yaml#/components/schemas/GroupNamePatch'
+        - $ref: './openapi.yaml#/components/schemas/GroupMembersPatch'
+        - $ref: './openapi.yaml#/components/schemas/MemberIdPatch'
+        - $ref: './openapi.yaml#/components/schemas/OutboundPatch'
+        - $ref: './openapi.yaml#/components/schemas/ExitPatch'
+        - $ref: './openapi.yaml#/components/schemas/CheckUrlPatch'
+        - $ref: './openapi.yaml#/components/schemas/PositiveIntegerPatch'
+        - $ref: './openapi.yaml#/components/schemas/TolerancePatch'
+        - $ref: './openapi.yaml#/components/schemas/IdleTimeoutPatch'
+        - $ref: './openapi.yaml#/components/schemas/InterruptPatch'
+        - $ref: './openapi.yaml#/components/schemas/TcpUdpAffinityPatch'
+        - $ref: './openapi.yaml#/components/schemas/RemovePatch'
+        - $ref: './openapi.yaml#/components/schemas/CopyMovePatch'
     description: RFC 6902 operations over the group's policy and config, applied in order. Bounded by resources.groups.max_patch_operations. Members an operation object does not define are ignored (RFC 6902 §4).
   PolicyPatch:
     type: object
@@ -1331,6 +1469,7 @@ schemas:
         oneOf:
           - type: "null"
           - $ref: "./openapi.yaml#/components/schemas/SafeHttpUrl"
+        description: The engine compares test with the stored URL before masking, so a test with a masked check_url read back fails with 409 state_conflict. Add and replace store the value as sent and do not recognize `<redacted>`, so a masked URL must not be written back.
   PositiveIntegerPatch:
     type: object
     required: [ op, path, value ]
@@ -1384,7 +1523,7 @@ schemas:
         type: [ boolean, "null" ]
   MutableGroupPath:
     type: string
-    enum: [ /policy, /config/default_member_id, /config/final_outbound, /config/check_url, /config/check_interval, /config/tolerance, /config/idle_timeout, /config/interrupt_connections ]
+    enum: [ /policy, /name, /config/member_ids, /config/default_member_id, /config/final_outbound, /config/exit, /config/check_url, /config/check_interval, /config/tolerance, /config/idle_timeout, /config/interrupt_connections, /config/tcp_udp_affinity ]
   RemovePatch:
     type: object
     required: [ op, path ]
@@ -1393,6 +1532,7 @@ schemas:
         const: remove
       path:
         $ref: ./openapi.yaml#/components/schemas/MutableGroupPath
+        not: {enum: [/name, /config/member_ids]}
   CopyMovePatch:
     type: object
     required: [ op, path, from ]
@@ -1403,6 +1543,14 @@ schemas:
         $ref: ./openapi.yaml#/components/schemas/MutableGroupPath
       from:
         $ref: ./openapi.yaml#/components/schemas/MutableGroupPath
+    if:
+      properties:
+        op:
+          const: move
+    then:
+      properties:
+        from:
+          not: {enum: [/name, /config/member_ids]}
   GroupSelectionRequest:
     type: object
     additionalProperties: false
@@ -1467,3 +1615,62 @@ schemas:
         minLength: 1
       connections_interrupted:
         type: boolean
+  MaskedHttpUrl:
+    type: string
+    minLength: 1
+    pattern: ^https?://(?![^/?#]*@)
+    description: A SafeHttpUrl as read back, with each listener-secret value replaced by the literal `<redacted>`, so it may not parse as a URI. Read-only.
+  GroupNamePatch:
+    type: object
+    required: [op, path, value]
+    properties:
+      op: {enum: [add, replace, test]}
+      path: {const: /name}
+      value: {type: string, minLength: 1, not: {pattern: '[\u0000-\u001f\u007f-\u009f]'}}
+  GroupMembersPatch:
+    type: object
+    required: [op, path, value]
+    properties:
+      op: {enum: [add, replace, test]}
+      path: {const: /config/member_ids}
+      value:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+  ExitPatch:
+    type: object
+    required: [op, path, value]
+    properties:
+      op:
+        type: string
+        enum: [add, replace, test]
+      path:
+        const: /config/exit
+      value:
+        oneOf:
+          - type: 'null'
+          - type: string
+            minLength: 1
+            not:
+              pattern: '[\u0000-\u001f\u007f-\u009f]'
+  TcpUdpAffinityPatch:
+    type: object
+    required:
+      - op
+      - path
+      - value
+    properties:
+      op:
+        type: string
+        enum:
+          - add
+          - replace
+          - test
+      path:
+        type: string
+        const: /config/tcp_udp_affinity
+      value:
+        type:
+          - boolean
+          - 'null'

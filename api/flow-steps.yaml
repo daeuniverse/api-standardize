@@ -563,3 +563,76 @@ schemas:
       evidence:
         type: string
         enum: [ observed, reconstructed ]
+  DnsPolicyStep:
+    allOf:
+      - $ref: './openapi.yaml#/components/schemas/StepCommon'
+      - type: object
+        required: [stage, data]
+        properties:
+          stage: {const: dns_policy}
+          data:
+            type: object
+            required: [name, event, lookup_id, attempt_id, steps]
+            properties:
+              name: {type: string, minLength: 1}
+              lookup_id: {type: [string, 'null']}
+              attempt_id: {type: [string, 'null']}
+              event: {enum: [query, node_host_claim, node_host_result, node_host_alias, node_host_failed]}
+              steps:
+                type: array
+                maxItems: 128
+                items:
+                  type: object
+                  required: [step]
+                  oneOf:
+                    - properties:
+                        step: {const: rule}
+                        value: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt'}
+                      required: [value]
+                    - properties:
+                        step: {const: node_host}
+                        value:
+                          type: object
+                          required: [qtype, rule, target]
+                          properties:
+                            qtype: {enum: [1, 28]}
+                            rule: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt'}
+                            target: {type: [string, 'null']}
+                      required: [value]
+                    - properties:
+                        step: {const: response}
+                        value:
+                          type: object
+                          required: [resolver, table, rule, target]
+                          properties:
+                            resolver: {type: string}
+                            table: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+                            rule: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt'}
+                            target: {$ref: './openapi.yaml#/components/schemas/NullableSafeUInt'}
+                      required: [value]
+                    - properties:
+                        step: {const: exchange}
+                        value:
+                          type: object
+                          required: [resolve_cache_id, speculative, address]
+                          properties:
+                            resolve_cache_id: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+                            speculative: {type: boolean}
+                            address: {enum: [0, 1]}
+                      required: [value]
+                    - properties:
+                        step: {const: enter}
+                        value:
+                          type: object
+                          required: [group, lane]
+                          properties:
+                            group: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+                            lane: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+                      required: [value]
+                    - properties:
+                        step: {const: branch}
+                        value: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+                      required: [value]
+                    - properties:
+                        step: {enum: [leave, cache_hit, alias]}
+                      not: {required: [value]}

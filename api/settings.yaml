@@ -115,7 +115,11 @@ paths:
         until the process restarts or the next configuration activation resets it; it
         is not written to the configuration file.
 
-        geodata is the exception. It requires resources.geodata.configurable_sources,
+        subscriptions.auto_update requires a credential and a state database. An anonymous
+        loopback caller receives 403 and a credentialed caller without storage receives 404.
+        A successful change takes effect immediately and survives restart.
+
+        geodata requires resources.geodata.configurable_sources,
         control and a credential; an anonymous loopback caller gets 403
         permission_denied. The engine keeps a geodata patch as an override for as
         long as resources.geodata.lifecycle advertises and does not change the
@@ -318,7 +322,7 @@ paths:
 schemas:
   RuntimeSettingField:
     type: string
-    enum: [ log.level, log.buffered_records, dns_log.max_records, flows.max_flows, flows.retention_seconds, record_flows, record_logs, record_dns_log, geodata ]
+    enum: [ log.level, log.buffered_records, dns_log.max_records, flows.max_flows, flows.retention_seconds, record_flows, record_logs, record_dns_log, geodata, subscriptions.auto_update ]
   RecorderMode:
     type: string
     enum: [ "on", "off", auto ]
@@ -406,6 +410,8 @@ schemas:
       geodata:
         $ref: ./openapi.yaml#/components/schemas/GeoDataSettings
         description: Geodata download sources and automatic updates. Present when resources.geodata.configurable_sources is true. URLs are returned as written, with only listener-secret values masked, to every admitted caller.
+      subscriptions:
+        $ref: './openapi.yaml#/components/schemas/HonkSubscriptionSettings'
   RuntimeSettingsPatch:
     type: object
     additionalProperties: false
@@ -448,3 +454,13 @@ schemas:
             minimum: 1
       geodata:
         $ref: ./openapi.yaml#/components/schemas/GeoDataSettingsPatch
+      subscriptions:
+        $ref: './openapi.yaml#/components/schemas/HonkSubscriptionSettings'
+  HonkSubscriptionSettings:
+    type: object
+    additionalProperties: false
+    required: [auto_update]
+    properties:
+      auto_update:
+        type: boolean
+        description: Enables automatic subscription fetches. Manual refresh and offline cache restoration remain available.

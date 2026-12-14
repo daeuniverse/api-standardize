@@ -47,6 +47,8 @@ paths:
                         status: ok
                         last_error: null
                         download: { route: routing, group_id: null }
+                        format: uri
+                        user_agent: honk/0.1.0
                     next_cursor: null
                   x-headers:
                     Content-Type: application/json
@@ -183,6 +185,8 @@ paths:
                     status: stale
                     last_error: null
                     download: { route: routing, group_id: null }
+                    format: null
+                    user_agent: honk/0.1.0
                   x-headers:
                     Content-Type: application/json
                     Location: /api/v1/providers/provider-b
@@ -330,6 +334,8 @@ paths:
                     status: ok
                     last_error: null
                     download: { route: routing, group_id: null }
+                    format: uri
+                    user_agent: honk/0.1.0
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -574,10 +580,60 @@ paths:
                     Retry-After: 1
                     Cache-Control: no-store
                     X-Content-Type-Options: nosniff
+  /api/v1/x-honk/providers/{provider_id}:
+    patch:
+      operationId: editHonkProvider
+      tags: [Providers]
+      summary: Edit a subscription declaration in the writable main source
+      x-permission: control
+      security: [{bearerAuth: []}, {}]
+      parameters:
+        - {$ref: './openapi.yaml#/components/parameters/ProviderId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: {type: string, minLength: 1, maxLength: 64, not: {pattern: '[\u0000-\u001f\u007f-\u009f]'}}
+                user_agent: {type: [string, 'null'], minLength: 1, maxLength: 256, pattern: '^[ -~]+$', description: Null restores the configured default.}
+                update_interval: {type: integer, minimum: 0, maximum: 31536000, description: Seconds between refreshes. Zero disables periodic refresh.}
+                cache: {type: boolean}
+            examples:
+              interval:
+                value:
+                  update_interval: 3600
+      responses:
+        '200':
+          description: The committed provider. A changed fetch identity can receive a new ID.
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, nodes_cleared]
+                properties:
+                  provider: {$ref: './openapi.yaml#/components/schemas/Provider'}
+                  nodes_cleared: {type: boolean, description: The previous identity had nodes and its replacement has none.}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '409': {$ref: './openapi.yaml#/components/responses/Conflict'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '415': {$ref: './openapi.yaml#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
 schemas:
   Provider:
     type: object
-    required: [ id, name, kind, url_redacted, node_count, updated_at, expires_at, traffic, status, last_error ]
+    required: [ id, name, kind, url_redacted, format, user_agent, node_count, updated_at, expires_at, traffic, status, last_error ]
     properties:
       id:
         type: string
@@ -619,6 +675,12 @@ schemas:
         oneOf:
           - type: "null"
           - $ref: ./openapi.yaml#/components/schemas/GeoDataDownload
+      format:
+        enum: [clash, sing_box, sip008, uri, records, null]
+        description: Format of the last accepted subscription body, including a restored cached body.
+      user_agent:
+        type: [string, 'null']
+        description: Effective subscription User-Agent with listener secrets masked. Null for inline nodes.
     description: Provider metadata, visible as the visibility table in api-config describes. url_redacted is the configured URL with only listener-secret values masked; last_error is safe text without raw configuration.
   ProviderTraffic:
     type: object

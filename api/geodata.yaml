@@ -59,6 +59,7 @@ paths:
                     required_codes:
                       geosite: [ category-ads-all, cn, geolocation-!cn, private ]
                       geoip: [ cn, private ]
+                    updating: false
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -94,6 +95,7 @@ paths:
                     required_codes:
                       geosite: [ cn, geolocation-!cn ]
                       geoip: [ cn ]
+                    updating: false
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -263,7 +265,7 @@ schemas:
       download_route: [ fetched_url_redacted ]
   GeoData:
     type: object
-    required: [ observed_at, assets ]
+    required: [ observed_at, assets, updating ]
     properties:
       observed_at:
         $ref: ./openapi.yaml#/components/schemas/Timestamp
@@ -279,7 +281,7 @@ schemas:
         description: When an update last replaced a loaded file. Null before the first.
       next_check_at:
         $ref: ./openapi.yaml#/components/schemas/NullableTimestamp
-        description: When the next automatic update is due, including its random delay and any failure backoff. Null while automatic updates are off.
+        description: When the next automatic update is due, including its random delay and any failure backoff. Null while automatic updates are off, or if a later local time-zone change leaves the enabled schedule without a future occurrence and no failure retry is pending; the engine warns when that schedule becomes unavailable.
       last_error:
         description: Why the last attempt failed after every URL was tried, with an engine-defined code. Null after a successful or unchanged attempt, and before the first.
         oneOf:
@@ -296,6 +298,9 @@ schemas:
           items:
             type: string
             minLength: 1
+      updating:
+        type: boolean
+        description: Whether a manual or scheduled geodata update is pending or running.
     description: The update status fields and required_codes are reported together, when resources.geodata.configurable_sources is true.
     dependentRequired:
       last_checked_at: [ last_updated_at, next_check_at, last_error, required_codes ]
@@ -326,8 +331,8 @@ schemas:
           $ref: ./openapi.yaml#/components/schemas/GeoDataUrl
   GeoDataAutoUpdate:
     type: object
-    required: [ enabled, interval_hours ]
-    description: When the engine takes file values (resources.geodata.lifecycle.file_values), a schedule the configuration file names replaces a stored one, and a schedule an earlier file set returns to the default when the file names none; a patched schedule is kept.
+    required: [ enabled, interval_hours, cron ]
+    description: When the engine takes file values, a schedule the configuration file names replaces a stored one, and a schedule an earlier file set returns to the default when the file names none; a patched schedule is kept.
     properties:
       enabled:
         type: boolean
@@ -336,12 +341,13 @@ schemas:
       interval_hours:
         type: integer
         minimum: 1
-        description: Hours between automatic updates, within resources.geodata.interval_hours, when cron is null or absent. Under a cron schedule it reads resources.geodata.interval_hours.default and has no effect. The engine may add a random delay; next_check_at reports the result.
+        description: Hours between automatic updates, within resources.geodata.interval_hours, when cron is null. Under a cron schedule it reads resources.geodata.interval_hours.default and has no effect. The engine may add a random delay; next_check_at reports the result.
       cron:
         type:
           - string
           - 'null'
-        description: Five-field cron expression (minute hour day-of-month month day-of-week) evaluated in the engine's local time zone, or null when interval_hours applies. An engine without cron schedules omits it, and interval_hours then applies. The engine chooses the default and may add a random delay; next_check_at reports the result. An engine may accept fewer expressions than standard cron and refuses the rest with 400.
+        description: Five-field cron expression (minute hour day-of-month month day-of-week) evaluated in the engine's local time zone, or null when interval_hours applies. Daily at 03:00 when nothing is set. The engine adds a random delay of up to an hour.
+        default: '0 3 * * *'
   GeoDataDownloadRoute:
     type: string
     enum: [ routing, group, direct ]
@@ -438,12 +444,11 @@ schemas:
               cron:
                 type: string
                 minLength: 1
-                description: Switches to the cron schedule. Five fields, as in GeoDataAutoUpdate.cron. An expression the engine refuses, for example one it cannot parse, one it limits or one that never fires, returns 400.
+                description: Switches to the cron schedule. Numbers, lists, ranges and steps only, firing at most four times a day; an expression that breaks these rules or never fires returns 400.
             not:
-              required: [ interval_hours, cron ]
-              properties:
-                interval_hours: {}
-                cron: {}
+              required:
+                - interval_hours
+                - cron
   GeoDataUpdateAccepted:
     allOf:
       - $ref: ./openapi.yaml#/components/schemas/OperationAccepted

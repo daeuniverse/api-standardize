@@ -4,7 +4,15 @@
 source/openapi.yaml:
   no-server-example.com:
     - '#/servers/0/url'
+  # The enclosing item requires step. Its disjoint const/enum values select one branch.
+  no-illogical-composition-keywords:
+    - '#/components/schemas/DnsPolicyStep/allOf/1/properties/data/properties/steps/items/oneOf'
   no-required-schema-properties-undefined:
+    - '#/components/schemas/DnsPolicyStep/allOf/1/properties/data/properties/steps/items/oneOf/6/not/required/0'
+    - '#/components/schemas/GeoDataSettingsPatch/oneOf/1/properties/auto_update/not/required/0'
+    - '#/components/schemas/GeoDataSettingsPatch/oneOf/1/properties/auto_update/not/required/1'
+    - '#/components/schemas/DnsQueryRequest/not/required/0'
+    - '#/components/schemas/DnsQueryRequest/not/required/1'
     - >-
       #/components/schemas/Capabilities/properties/resources/properties/config/then/required/0
     - >-

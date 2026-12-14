@@ -371,7 +371,9 @@ test("geodata sources are patched through runtime settings and reported with the
   const cronUpdate = example("patchRuntimeSettings:request:geodata_auto_update_cron");
   assertValid(validateExample(contract, cronUpdate));
   assert.deepEqual(Object.keys(cronUpdate.body.geodata.auto_update), ["cron"], "cron is patchable on its own");
-  assert.ok(!spec.components.schemas.GeoDataAutoUpdate.required.includes("cron"), "an engine without cron schedules omits cron");
+  const missingSchedule = example("getRuntimeSettings:200:current");
+  delete missingSchedule.body.geodata.auto_update.cron;
+  assertInvalid(validateExample(contract, missingSchedule), "an interval schedule must report cron as null");
   const autoDefaults = spec.components.schemas.GeoDataAutoUpdate.properties;
   assert.deepEqual(example("getRuntimeSettings:200:current").body.geodata.auto_update,
     {enabled: autoDefaults.enabled.default, interval_hours: bounds.default, cron: "0 3 * * *"},
@@ -692,7 +694,8 @@ test("source editing examples preserve exact bytes and use the accepted hash as 
   const snapshot = example("getConfig:200:editable").body;
   const source = example("getConfigSource:200:editable").body;
   const request = example("replaceConfigSource:request:replacement");
-  const { writable, loaded_at, ...listed } = snapshot.sources.find(({ id }) => id === source.id);
+  const { writable, loaded_at, parent_source_id, ...listed } = snapshot.sources.find(({ id }) => id === source.id);
+  assert.equal(parent_source_id, null, "the main source has no including file");
   assert.equal(typeof writable, "boolean");
   assert.equal(typeof loaded_at, "string");
   assert.deepEqual(source, listed);
@@ -2008,7 +2011,21 @@ test("datapath step actions have a core set and accept engine-defined values", (
 
 test("engine-only capabilities, links and routes live under x-<engine>", () => {
   const capabilities = example("getCapabilities:200:available");
-  capabilities.body.resources["x-honk"] = { config_export: { available: true } };
+  const links = {
+    config_export: "/api/v1/x-honk/config/export",
+    config_import: "/api/v1/x-honk/config/import",
+    config_revisions: "/api/v1/x-honk/config/revisions",
+    config_revision: "/api/v1/x-honk/config/revisions/{number}",
+    node_share_link: "/api/v1/x-honk/nodes/{node_id}/share-link",
+    provider_edit: "/api/v1/x-honk/providers/{provider_id}",
+    runtime_usage: "/api/v1/x-honk/runtime/usage",
+    runtime_mode: "/api/v1/x-honk/runtime/mode",
+  };
+  capabilities.body.resources["x-honk"] = Object.fromEntries(
+    Object.keys(links).map(key => [key, { available: true }]),
+  );
+  capabilities.body.resources["x-honk"].runtime_usage.retention_days = 90;
+  capabilities.body.resources["x-honk"].runtime_mode.writable = true;
   assertValid(validateExample(contract, capabilities));
   capabilities.body.resources["x-honk"].config_export = {};
   assertInvalid(validateExample(contract, capabilities), "an extension resource must carry available");
@@ -2016,7 +2033,7 @@ test("engine-only capabilities, links and routes live under x-<engine>", () => {
   capabilities.body.resources.config_export = { available: true };
   assertInvalid(validateExample(contract, capabilities), "an engine-only resource key must be namespaced");
   const discovery = example("getDiscovery:200:draft");
-  discovery.body.links["x-honk"] = { config_export: "/api/v1/x-honk/config/export" };
+  discovery.body.links["x-honk"] = { ...links };
   assertValid(validateExample(contract, discovery));
   discovery.body.links["x-honk"].config_export = "/api/v1/config/export";
   assertInvalid(validateExample(contract, discovery), "an extension link must stay under /api/v1/x-<engine>/");
@@ -2024,7 +2041,10 @@ test("engine-only capabilities, links and routes live under x-<engine>", () => {
   discovery.body.links.config_export = "/api/v1/x-honk/config/export";
   assertInvalid(validateExample(contract, discovery), "an engine-only link must be namespaced");
   for (const path of Object.keys(spec.paths)) {
-    assert.ok(!/^\/api\/v1\/x-/.test(path), `${path}: the contract defines no engine routes`);
+    if (path.startsWith("/api/v1/x-")) {
+      assert.ok(Object.values(links).includes(path) || path === `${links.config_revision}/activate`,
+        `${path}: engine routes must match the advertised links or revision action`);
+    }
     assert.notEqual(path, "/api/v1/discovery", "discovery has no alias");
   }
   const version = example("getVersion:200:build");

@@ -43,6 +43,7 @@ paths:
                         loaded_at: 2026-08-15T09:30:00Z
                         content: "global {\n  log_level: info\n}\napi {\n  secret: '<redacted>'\n}\n"
                         line_count: 6
+                        parent_source_id: null
                     diagnostics:
                       - level: warning
                         source_id: source-main
@@ -71,6 +72,7 @@ paths:
                         loaded_at: 2026-08-15T09:30:00Z
                         content: "routing {\n  fallback: direct\n}\n"
                         line_count: 3
+                        parent_source_id: null
                     diagnostics: []
                     secrets_redacted: false
                   x-headers:
@@ -943,6 +945,204 @@ paths:
         "503":
           $ref: ./openapi.yaml#/components/responses/Unavailable
           description: The validation worker is unavailable or its queue is full (temporarily_unavailable); nothing was validated. Retry after Retry-After.
+  /api/v1/x-honk/config/export:
+    get:
+      operationId: exportHonkConfig
+      summary: Download the accepted configuration as one inlined dae file
+      tags: [Configuration]
+      x-permission: observe
+      security: [{bearerAuth: []}, {}]
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema: {type: string, enum: [portable, archive], default: portable}
+          description: Portable strips listener secret declarations and masks copies. Archive preserves accepted file sources or restores the effective listener secrets stored with the configuration database. An archive containing listener secrets requires an authenticated administrator.
+      responses:
+        '200':
+          description: UTF-8 dae configuration with a strong SHA-256 ETag over the response body
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+            ETag: {$ref: './openapi.yaml#/components/headers/ETag'}
+            Content-Disposition:
+              required: true
+              schema: {type: string, pattern: '^attachment; filename="honk(-r[0-9]+)?\.dae"$'}
+          content:
+            text/plain:
+              schema: {type: string}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+  /api/v1/x-honk/config/import:
+    post:
+      operationId: importHonkConfig
+      summary: Re-import the startup configuration tree into the configuration database
+      tags: [Configuration]
+      x-permission: control
+      security: [{bearerAuth: []}, {}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Required replay key for re-importing the startup configuration tree.
+          schema:
+            type: string
+            minLength: 1
+          example: import-startup-42
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [replace]
+              additionalProperties: false
+              properties:
+                replace: {type: boolean}
+            examples:
+              startup:
+                value:
+                  replace: false
+      responses:
+        '202': {$ref: './openapi.yaml#/components/responses/OperationAccepted'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '409': {$ref: './openapi.yaml#/components/responses/Conflict'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '415': {$ref: './openapi.yaml#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
+        '428': {$ref: './openapi.yaml#/components/responses/PreconditionRequired'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+  /api/v1/x-honk/config/revisions:
+    get:
+      operationId: listHonkRevisions
+      summary: List stored revisions from newest to oldest
+      tags: [Configuration]
+      x-permission: observe
+      security: [{bearerAuth: []}, {}]
+      responses:
+        '200':
+          description: Current head and revision metadata from one database snapshot
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+          content:
+            application/json:
+              schema: {$ref: './openapi.yaml#/components/schemas/HonkRevisionList'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+  /api/v1/x-honk/config/revisions/{number}:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+        example: 42
+    get:
+      operationId: getHonkRevision
+      summary: Read the stored files of one revision with listener secrets stripped
+      tags: [Configuration]
+      x-permission: observe
+      security: [{bearerAuth: []}, {}]
+      responses:
+        '200':
+          description: Revision metadata and original files in loader preorder
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+          content:
+            application/json:
+              schema: {$ref: './openapi.yaml#/components/schemas/HonkRevisionDetail'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+    patch:
+      operationId: renameHonkRevision
+      summary: Set or clear the display name of an existing revision
+      tags: [Configuration]
+      x-permission: control
+      security: [{bearerAuth: []}, {}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name:
+                  oneOf:
+                    - {type: 'null'}
+                    - type: string
+                      minLength: 1
+                      maxLength: 128
+                      not: {pattern: '[\u0000-\u001f\u007f-\u009f]'}
+            examples:
+              label:
+                value:
+                  name: Before migration
+      responses:
+        '200':
+          description: Updated metadata of the same revision
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+          content:
+            application/json:
+              schema: {$ref: './openapi.yaml#/components/schemas/HonkRevision'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '415': {$ref: './openapi.yaml#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+  /api/v1/x-honk/config/revisions/{number}/activate:
+    parameters:
+      - name: number
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+        example: 42
+    post:
+      operationId: activateHonkRevision
+      summary: Validate and activate a stored configuration revision
+      tags: [Configuration]
+      x-permission: control
+      security: [{bearerAuth: []}, {}]
+      parameters:
+        - {$ref: './openapi.yaml#/components/parameters/IdempotencyKey'}
+      responses:
+        '202': {$ref: './openapi.yaml#/components/responses/OperationAccepted'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '409': {$ref: './openapi.yaml#/components/responses/Conflict'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '415': {$ref: './openapi.yaml#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
 schemas:
   EffectiveConfig:
     type: object
@@ -1007,7 +1207,7 @@ schemas:
     allOf:
       - $ref: ./openapi.yaml#/components/schemas/ConfigSourceContent
       - type: object
-        required: [ writable, loaded_at ]
+        required: [ writable, loaded_at, parent_source_id ]
         properties:
           writable:
             type: boolean
@@ -1020,6 +1220,25 @@ schemas:
           loaded_at:
             $ref: ./openapi.yaml#/components/schemas/Timestamp
             description: Time these source bytes were accepted, not the current file modification time.
+          parent_source_id:
+            type: [string, 'null']
+            description: ID of the including source in this snapshot. Null for the main source.
+          read_only_reason:
+            type: string
+            enum:
+              - writes_disabled
+              - store_blocked
+              - listener_secret_source
+              - listener_secret_in_content
+            description: |
+              Present only while writable is false and one of these causes applies,
+              naming the first that does in this order. Describes the accepted
+              snapshot. writes_disabled: config_write is off or no secret or
+              password_auth is configured. store_blocked: a failed db record blocks
+              writes until the head revision is activated again.
+              listener_secret_source: the source declares a native or Clash listener
+              secret. listener_secret_in_content: the source text contains a
+              listener secret value.
         if:
           properties:
             kind:
@@ -1143,3 +1362,49 @@ schemas:
               level:
                 const: error
             required: [ level ]
+  HonkRevision:
+    type: object
+    required: [revision, parent, name, created_at, principal, origin, content_sha256, bytes, sources]
+    properties:
+      revision: {type: integer, minimum: 1}
+      parent: {type: [integer, 'null'], minimum: 1}
+      name: {type: [string, 'null']}
+      created_at: {$ref: './openapi.yaml#/components/schemas/Timestamp'}
+      principal: {type: string}
+      origin: {type: string, enum: [import, write, activate]}
+      content_sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+      bytes: {$ref: './openapi.yaml#/components/schemas/SafeUInt'}
+      sources:
+        type: array
+        items: &revisionSource
+          type: object
+          required: [path, sha256]
+          properties:
+            path: {type: string}
+            sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+  HonkRevisionList:
+    type: object
+    required: [active, max_revisions, revisions]
+    properties:
+      active: {type: [integer, 'null'], minimum: 1}
+      max_revisions: {type: integer, minimum: 1}
+      revisions:
+        type: array
+        items: {$ref: './openapi.yaml#/components/schemas/HonkRevision'}
+  HonkRevisionDetail:
+    allOf:
+      - {$ref: './openapi.yaml#/components/schemas/HonkRevision'}
+      - type: object
+        required: [files]
+        properties:
+          files:
+            type: array
+            minItems: 1
+            items:
+              allOf:
+                - *revisionSource
+                - type: object
+                  required: [parent, content]
+                  properties:
+                    parent: {type: [integer, 'null'], minimum: 0, description: Preorder index of the including file.}
+                    content: {type: string}

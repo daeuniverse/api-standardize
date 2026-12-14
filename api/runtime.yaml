@@ -74,6 +74,7 @@ paths:
                       status: succeeded
                       finished_at: 2026-08-15T09:30:00Z
                       error: null
+                    mode: rule
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -217,9 +218,10 @@ paths:
       tags: [ Runtime ]
       summary: Read bounded traffic history
       description: |
-        Reads a bounded in-memory ring of visible traffic samples without
-        starting sampling on GET. This is the only traffic history the native
-        API serves; SSE does not replay it. Requires resources.traffic_history.available.
+        Reads visible traffic samples from an in-memory ring over a 1–3600 second
+        window. GET reads existing samples. SSE does not replay them. Requires
+        resources.traffic_history.available. For 90 days of persistent hourly byte
+        totals, use /api/v1/x-honk/runtime/usage.
         A query above either advertised limit returns 400 invalid_request,
         never a silently clamped window or point limit.
       x-permission: observe
@@ -272,6 +274,8 @@ paths:
                         upload_bytes_per_second: "4096"
                         download_bytes_per_second: "32768"
                         connections: 170
+                    peak_upload_bytes_per_second: '8192'
+                    peak_download_bytes_per_second: '32768'
                   x-headers:
                     Content-Type: application/json
                     Cache-Control: no-store
@@ -501,10 +505,97 @@ paths:
           $ref: ./openapi.yaml#/components/responses/NotFound
         "413":
           $ref: ./openapi.yaml#/components/responses/TooLarge
+  /api/v1/x-honk/runtime/mode:
+    get:
+      operationId: getHonkRuntimeMode
+      summary: Read the published mode and pinned Global target
+      tags: [Runtime]
+      x-permission: observe
+      security: [{bearerAuth: []}, {}]
+      responses:
+        '200': {$ref: './openapi.yaml#/components/responses/HonkRuntimeMode'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+    put:
+      operationId: setHonkRuntimeMode
+      summary: Publish the mode and optional target together
+      tags: [Runtime]
+      x-permission: control
+      security: [{bearerAuth: []}, {}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode]
+              properties:
+                mode: {$ref: './openapi.yaml#/components/schemas/HonkMode'}
+                target:
+                  type: [object, 'null']
+                  description: An explicit target updates the pinned Global target in the same write even when switching to rule or direct. An omitted or null target retains the pin; Global without a previous pin selects the first available group, then the first node if there are no groups.
+                  additionalProperties: false
+                  required: [kind, id]
+                  properties:
+                    kind: {type: string, enum: [group, node]}
+                    id: {type: string, minLength: 1}
+            examples:
+              direct:
+                value:
+                  mode: direct
+      responses:
+        '200': {$ref: './openapi.yaml#/components/responses/HonkRuntimeMode'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '409': {$ref: './openapi.yaml#/components/responses/Conflict'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '415': {$ref: './openapi.yaml#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+  /api/v1/x-honk/runtime/usage:
+    get:
+      operationId: getHonkTrafficUsage
+      summary: Read visible userspace traffic usage from UTC hour buckets
+      tags: [Runtime]
+      x-permission: observe
+      security: [{bearerAuth: []}, {}]
+      parameters:
+        - name: granularity
+          in: query
+          schema: {type: string, enum: [hour, day], default: day}
+        - name: tz_offset_minutes
+          in: query
+          description: A day contains each whole UTC hour whose start falls on that local date.
+          schema: {type: integer, minimum: -840, maximum: 840, default: 0}
+      responses:
+        '200':
+          description: Ascending nonempty buckets including pending samples
+          headers:
+            Cache-Control: {$ref: './openapi.yaml#/components/headers/NoStore'}
+            X-Content-Type-Options: {$ref: './openapi.yaml#/components/headers/NoSniff'}
+          content:
+            application/json:
+              schema: {$ref: './openapi.yaml#/components/schemas/HonkUsage'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403': {$ref: './openapi.yaml#/components/responses/Forbidden'}
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
 schemas:
   Runtime:
     type: object
-    required: [ observed_at, instance_id, lifecycle, generation, datapath, traffic, process, last_reload ]
+    required: [ observed_at, instance_id, mode, lifecycle, generation, datapath, traffic, process, last_reload ]
     properties:
       observed_at:
         $ref: ./openapi.yaml#/components/schemas/Timestamp
@@ -573,6 +664,10 @@ schemas:
                 since:
                   $ref: ./openapi.yaml#/components/schemas/Timestamp
                   description: When the feature started running reduced. A failure that repeats while the entry is listed keeps the original time.
+      mode:
+        oneOf:
+          - {$ref: './openapi.yaml#/components/schemas/HonkMode'}
+          - {type: 'null'}
   LastReload:
     type: object
     required: [ operation_id, status, finished_at, error ]
@@ -675,7 +770,7 @@ schemas:
         description: Cumulative outbound failures since counter_since; policy blocks are not errors.
   TrafficHistory:
     type: object
-    required: [ observed_at, window_seconds, sampled_every_seconds, samples ]
+    required: [ observed_at, window_seconds, sampled_every_seconds, peak_upload_bytes_per_second, peak_download_bytes_per_second, samples ]
     description: |
       Samples lie in (observed_at - window_seconds, observed_at], oldest first.
       Retention is bounded by age and capacity and is cleared on process restart.
@@ -700,6 +795,12 @@ schemas:
         description: At most max_points retained samples; missed intervals remain gaps, never fabricated zero traffic.
         items:
           $ref: ./openapi.yaml#/components/schemas/TrafficHistorySample
+      peak_upload_bytes_per_second:
+        $ref: './openapi.yaml#/components/schemas/NullableUInt64'
+        description: Highest non-null upload rate among all retained samples in the requested window, before thinning. Null when no upload rate was observed.
+      peak_download_bytes_per_second:
+        $ref: './openapi.yaml#/components/schemas/NullableUInt64'
+        description: Highest non-null download rate among all retained samples in the requested window, before thinning. Null when no download rate was observed.
   TrafficHistorySample:
     type: object
     required: [ sampled_at, upload_bytes_per_second, download_bytes_per_second, connections ]
@@ -876,6 +977,12 @@ schemas:
         type: array
         items:
           $ref: ./openapi.yaml#/components/schemas/SafeError
+      x-honk:
+        type: object
+        properties:
+          routing:
+            description: Routing policy observed by the userspace packet backend.
+            $ref: './openapi.yaml#/components/schemas/EbpfRoutingSummary'
   EbpfDetail:
     allOf:
       - $ref: ./openapi.yaml#/components/schemas/EbpfSummary
@@ -981,3 +1088,24 @@ schemas:
       properties:
         occupancy:
           type: "null"
+  HonkMode:
+    type: string
+    enum: [rule, direct, global]
+  HonkUsage:
+    type: object
+    required: [observed_at, granularity, tz_offset_minutes, retention_days, buckets]
+    properties:
+      observed_at: {$ref: './openapi.yaml#/components/schemas/Timestamp'}
+      granularity: {type: string, enum: [hour, day]}
+      tz_offset_minutes: {type: integer, minimum: -840, maximum: 840}
+      retention_days: {const: 90}
+      buckets:
+        type: array
+        items:
+          type: object
+          required: [bucket_start, date, upload_bytes, download_bytes]
+          properties:
+            bucket_start: {$ref: './openapi.yaml#/components/schemas/Timestamp'}
+            date: {type: [string, 'null'], format: date}
+            upload_bytes: {$ref: './openapi.yaml#/components/schemas/UInt64'}
+            download_bytes: {$ref: './openapi.yaml#/components/schemas/UInt64'}
