@@ -11,7 +11,7 @@ title: Groups
 The group API separates these responsibilities:
 
 - `GET /groups/{group_id}` reads the current group state.
-- `GET /groups/{group_id}/config` reads the group's policy and configured
+- `GET /groups/{group_id}/config` reads the group's name, policy and configured
   options with an `ETag`, and `PATCH` on the same path changes them.
 - `PUT` changes runtime selection when the policy supports manual selection, or pins a member on an automatic policy that allows an override.
 - `DELETE` clears such a pin so the automatic policy chooses again.
@@ -95,9 +95,12 @@ for a conditional write.
 
 {% api_request getGroup %}
 
+For Score groups, counters combine TCP and UDP. Coverage counts distinct
+candidate leaves using TCP verification, or UDP if no TCP snapshot exists.
+
 ## GET /api/v1/groups/{group_id}/config
 
-Returns `{"policy": …, "config": …}`, the group's `policy` and `config` as
+Returns the same `name`, `policy` and `config` as
 `GET /groups/{group_id}` reports them. The `ETag` is the configuration-wide
 `config_revision` in double quotes and changes only with an accepted
 configuration change.
@@ -132,14 +135,25 @@ the group's policy after the patch. One patch may therefore set `policy` to
 and changed. A field the engine does not list in `mutable_config` returns
 `422 unsupported_value` when the patch changes it, as for any field the schema
 defines and the capabilities do not advertise; an engine without an
-`interrupt_connections` option omits it from the list. Group
-membership sources are intentionally not part of this operation:
-`members`, `filters`, and nested group relationships require an engine-owned
-configuration reload and must not be silently changed at runtime.
+`interrupt_connections` option omits it from the list.
+
+`member_ids` lists direct nodes and subgroups in runtime order. Replacing it
+turns dynamic filters into static membership. The engine rejects empty sets
+and sets it cannot express before writing. A rename updates source references
+together. Use the `group_update` result to identify the published group.
+Neither `/name` nor `/config/member_ids` can be removed or moved from.
+`exit` names the exit node. With `tcp_udp_affinity` enabled (the default),
+automatic UDP selection prefers an eligible TCP choice.
+
 More operations than `resources.groups.max_patch_operations` returns
 `413 request_too_large` before any change is applied. A successful synchronous
 update returns the updated document and its new `ETag`; a rejected patch
-changes nothing.
+changes nothing. If a `503` reports `details.written: true` and
+`committed: false`, inspect the files before retrying. Source replacement
+has already started.
+
+A read can replace listener secrets in `check_url` with `<redacted>`. The
+result may not parse as a URL. JSON Patch `test` compares the unmasked value.
 
 Mutable `check_url` values follow the
 [outbound-request policy](api-config.html#Outbound-requests). A group has one
@@ -153,7 +167,7 @@ own names in `config["x-dae"]`: `tcp_check_http_method` and `udp_check_dns`.
 ### Patch semantics
 
 The patch target is the document `GET /groups/{group_id}/config` returns, so
-paths are `/policy` and `/config/<option>`. The server applies the
+paths are `/name`, `/policy` and `/config/<option>`. The server applies the
 operations in order, as RFC 6902 requires, to that document; the whole patch
 succeeds or nothing changes. Members an operation object does not define, such
 as a `comment`, are ignored ([RFC 6902 §4](https://www.rfc-editor.org/rfc/rfc6902#section-4)).

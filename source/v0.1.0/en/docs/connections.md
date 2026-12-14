@@ -21,6 +21,7 @@ network speeds where the observation plane provides them.
 |-----------|------|---------|-------------|
 | type | string | all | Filter: `tcp`, `udp`, or `all` |
 | src | string | - | Exact source IP literal without a port; applied with `type` before `limit`. |
+| mac | string | - | Match a known source MAC case-insensitively. Use twelve hex digits, dotted groups of four, or colon- or hyphen-separated pairs. |
 | limit | int | 100 | Max connections to return across both arrays, 1–1000; larger returns `400`. |
 | detail | string | summary | `summary` omits `src`, `dst`, and `domain`; `full` includes them when observable. |
 
@@ -37,11 +38,11 @@ network speeds where the observation plane provides them.
 | observed_at | string | Snapshot timestamp (RFC3339). |
 | instance_id | string | Running engine instance; resets on process restart. |
 | visibility | string | `full`, `partial`, or `none`. |
-| truncated | bool | Whether `limit` omitted visible entries matching `type` and `src`. |
+| truncated | bool | Whether `limit` omitted visible entries matching all supplied filters. |
 | tcp | array | Active TCP connections |
 | udp | array | Active UDP sessions |
-| total_tcp | int | Visible active TCP count matching `type` and `src`, before `limit`. |
-| total_udp | int | Visible active UDP count matching `type` and `src`, before `limit`. |
+| total_tcp | int | Visible active TCP count matching all supplied filters, before `limit`. |
+| total_udp | int | Visible active UDP count matching all supplied filters, before `limit`. |
 
 ### Connection Object
 
@@ -51,6 +52,8 @@ network speeds where the observation plane provides them.
 | flow_id | string or null | Related recorded-flow ID, if correlation is known; not derived from a tuple. |
 | pname | string or null | Captured process name; null without process context. Included in summary. |
 | state | string | Observed lifecycle state from the flow contract, or unknown. |
+| owner_uid | integer or null | OS owner of the original socket, or null if unknown. |
+| src_mac | string or null | Full detail only. Lowercase colon notation at admission, or null if unknown or ambiguous. |
 | src | string, optional | Source address (ip:port), present with `detail=full` |
 | dst | string, optional | Destination address (ip:port), present with `detail=full` |
 | domain | string or null, optional | Sniffed domain with `detail=full`, or `null` when unknown |
@@ -153,8 +156,8 @@ be closed, so a retry can return `404`.
 ### Bulk close
 
 `DELETE /api/v1/connections` closes every closable match and skips observed
-matches that are not closable. It accepts the same `type` and exact source-IP
-`src` filters as the list, combined with AND. Neither `outbound` nor `domain`
+matches that are not closable. It accepts the same `type`, `src` and `mac`
+filters as the list, combined with AND. Neither `outbound` nor `domain`
 is a list filter in this revision. `limit` and `detail` affect list presentation
 and are not accepted by bulk close.
 
@@ -162,9 +165,10 @@ and are not accepted by bulk close.
 |-----------|------|---------|-------------|
 | type | string | all | Match `tcp`, `udp`, or `all`. |
 | src | string | - | Match an exact source IP literal without a port. |
+| mac | string | - | Same formats as the list. Invalid values return `400` even with `all=true`. |
 | all | boolean | false | Explicitly permit an unfiltered close; supplied filters still apply. |
 
-Without `type=tcp`, `type=udp`, or `src`, the request must include `all=true`.
+Without `type=tcp`, `type=udp`, `src` or `mac`, the request must include `all=true`.
 Missing `type` and `type=all` are both unfiltered. Otherwise, return
 `400 invalid_request` before closing anything. This safety rule prevents a
 missing filter from disconnecting every userspace connection.

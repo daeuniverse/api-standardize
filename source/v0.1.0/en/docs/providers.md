@@ -145,3 +145,11 @@ A server returns ``200`` once the change is active, or `202 Accepted` with
 a ``provider_delete`` [operation](operations.html) when it activates the change
 asynchronously; the operation's result is the same `deleted` count.
 For failed activations, see [activation outcomes](errors.html#Activation-outcomes).
+
+## Edit a subscription
+
+`PATCH /api/v1/x-honk/providers/{provider_id}` edits the writable main source.
+Use the returned ID: a change to the fetch identity can change it. A null
+`user_agent` restores the default. An `update_interval` of zero disables
+periodic refresh. `format` describes the last accepted body, including one
+restored from cache.

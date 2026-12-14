@@ -356,3 +356,23 @@ Diagnostic codes are engine-defined, not members of the HTTP `ErrorCode` catalog
 Coordinates refer to the original source before redaction. When known, `line`
 and `column` equal the span start. Unknown locations stay null; engines must
 not invent positions from setting names.
+
+## Source ancestry and stored revisions
+
+Follow `parent_source_id` within the accepted snapshot to find the including
+file. The main source has no parent. For a non-writable source, check
+`read_only_reason` when present. If a database write failed (`store_blocked`),
+activate the head revision again to unblock writes.
+
+Under `/api/v1/x-honk/config`:
+
+- `GET /export` inlines the accepted files. Portable export strips listener
+  secret declarations and masks copies. An archive containing listener secrets
+  requires an authenticated administrator. The strong ETag covers the exported bytes.
+- `POST /import` reads the startup tree again. Send `replace` in the body and
+  reuse the same `Idempotency-Key` when retrying the request.
+- `GET /revisions` reads the head and newest-first metadata from one snapshot.
+  `GET /revisions/{number}` returns files in loader preorder with listener
+  secrets stripped. `PATCH` sets or clears the name on that same revision.
+- `POST /revisions/{number}/activate` validates the stored configuration before
+  activating it.

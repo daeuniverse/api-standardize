@@ -209,3 +209,9 @@ at all.
 A record is evidence of what the resolver did for a client at that moment;
 it is not the cache entry, which `/dns/cache` lists and may already have
 expired or been replaced.
+
+## Resolver and view
+
+`resolver` identifies the resolver that produced the cached answer.
+`winning_view` records its address preference and projection setting. Do not
+infer those settings from the current routing configuration.

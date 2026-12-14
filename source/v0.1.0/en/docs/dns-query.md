@@ -25,8 +25,13 @@ or proxies that log request bodies may still record it.
 |-------|------|---------|-------------|
 | domain | string | - | Domain name to query (required). |
 | type | array of strings | `["A"]` | Unique IANA record type mnemonics such as `A`, `AAAA`, `HTTPS`, `SVCB`, `SRV`, `CNAME`, `MX`, `TXT`, `NS`, `SOA`, or `PTR`; numeric types are allowed when unknown qtypes are advertised. |
-| upstream | string | - | Force a specific upstream defined in `dns.upstream` (e.g. `alidns`). If omitted, the upstream is chosen by `dns.routing`. |
+| upstream | string | - | Force a specific upstream defined in `dns.upstream` (e.g. `alidns`). |
+| resolver | string | - | Force a named resolver. Names match without regard to ASCII case. |
 | cache_mode | string | normal | `normal` reads and writes the runtime cache; `bypass` reads from upstream and neither reads nor writes the cache. |
+
+Specify at most one of `upstream` and `resolver`. Both together return `400`;
+an unknown target returns `422`. The diagnostic skips client routing projection.
+Each result identifies the resolver when known. Paused DNS returns `503`.
 
 The `detail` query parameter stays in the URL: `summary` (default) omits answer
 RDATA; `full` includes `answers`. A body that is not JSON returns `415`.

@@ -71,3 +71,10 @@ endpoint. When `source` is non-null, use `source.source_id` to open the source a
 [configuration editor flow](configuration.html#Editor-flow), including source
 writability, the content-hash check, quoted `If-Match`, and reload polling.
 Do not offer source editing when the location or complete editable text is unavailable.
+
+## Byte counts and source ranges
+
+Upload and download counts cover visible userspace traffic attributed to the
+rule or fallback in this generation. They exclude kernel decisions and fixed
+DNS routes. Read `span` and `segments` against the original UTF-8 bytes, not
+character positions. Offsets start at zero and exclude the end byte.

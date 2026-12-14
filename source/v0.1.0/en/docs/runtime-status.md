@@ -168,6 +168,13 @@ or non-integer values and requests above either advertised limit return
 
 {% api_example getTrafficHistory 200 recent %}
 
+The engine computes each peak rate before thinning the requested window.
+A null peak means no sample reported that rate.
+
+`GET /api/v1/x-honk/runtime/usage` retains 90 days of hourly byte totals.
+It includes pending samples and omits empty buckets. Daily totals assign
+whole UTC hours to the local date on which each hour starts.
+
 | Field | Type | Description |
 |-------|------|-------------|
 | observed_at | string | History snapshot timestamp (RFC3339), not a replacement for sample timestamps. |
@@ -191,9 +198,9 @@ not a negative rate or a fabricated spike.
 The ring is bounded by age and capacity and is cleared on process restart.
 It may return fewer samples than requested, or an empty array before
 sampling; a requested window is not a retention guarantee.
-Together with [memory history](runtime-memory.html#GET-api-v1-runtime-memory-history)
-this is the only sampled-metric history the native API serves; retained
-flow traces and operation results remain separate records. SSE does not
+This ring and [memory history](runtime-memory.html#GET-api-v1-runtime-memory-history)
+hold short-term samples; usage totals come from `GET /api/v1/x-honk/runtime/usage`.
+Flow traces and operation results are separate records. SSE does not
 replay traffic history, even with `Last-Event-ID`; fetch this resource on
 first open or reconnect rather than treating invalidations as samples.
 
@@ -270,3 +277,15 @@ file values replace it, `overrides_persist` whether it lasts across restarts, an
 the transition table in [Geodata](geodata.html#Effective-value-and-lifetime)
 gives each case. A `geodata` patch leaves the top-level `source` unchanged and
 needs `control` and a credential.
+
+## honk mode and subscription updates
+
+`GET /api/v1/x-honk/runtime/mode` reports the published mode and pinned target.
+`PUT` publishes both together. Omit `target` or send null to keep the pin.
+An explicit target updates it even in `rule` or `direct` mode. Without a pin,
+`global` selects the first available group, or the first node if no groups exist.
+
+Patching `subscriptions.auto_update` takes effect immediately and survives a
+restart. Anonymous loopback callers receive `403`. Authenticated callers
+without a state database receive `404`. Disabling automatic fetches still
+allows manual refresh and offline cache restoration.

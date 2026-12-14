@@ -53,7 +53,8 @@ carries the update status, and each asset reports where its file came from:
 | assets[].download_route | The route the file was downloaded through: `route` as `download` was set for that download, and `group_id` the group the request went through, including the group the routing rules chose. Null when the engine did not download the file. |
 | last_checked_at | When the last update attempt, manual or automatic, finished, whatever its outcome. |
 | last_updated_at | When an update last replaced a loaded file. |
-| next_check_at | When the next automatic update is due, including its random delay and any backoff. Null while automatic updates are off. |
+| updating | True while a manual or scheduled update is pending or running. |
+| next_check_at | When the next automatic update is due, including its random delay and any backoff. Null when disabled or when a time zone change leaves no future occurrence and no retry is pending. |
 | last_error | A [SafeError](errors.html) with an engine-defined code when the last attempt failed on every URL; null otherwise. |
 | required_codes | Per asset kind, the lowercase category names the active configuration references, sorted and without attribute suffixes. |
 
@@ -138,8 +139,8 @@ automatic updates are the `geodata` section of
 |-------|---------|
 | geosite.urls, geoip.urls | Up to `resources.geodata.max_urls` URLs per asset, in fallback order, each at most 4096 bytes with no userinfo or fragment. |
 | auto_update.enabled | Update on a schedule. On by default. |
-| auto_update.interval_hours | Hours between automatic updates, within `resources.geodata.interval_hours`, when `cron` is null or absent. Under a cron schedule it reads the advertised default and has no effect. |
-| auto_update.cron | Five-field cron expression (minute, hour, day of month, month, day of week) in the engine's local time zone, or null when the interval applies. An engine without cron schedules omits it. |
+| auto_update.interval_hours | Hours between automatic updates, within `resources.geodata.interval_hours`, when `cron` is null. Under a cron schedule it reads the advertised default and has no effect. |
+| auto_update.cron | Five-field cron expression (minute, hour, day of month, month, day of week) in the engine's local time zone, or null only when `interval_hours` is in effect. Defaults to `0 3 * * *` (03:00 daily) with up to an hour of random delay. |
 | source | Read-only: where the effective URL lists came from, `config`, `override` or `default`. |
 | download.route | How downloads leave the device: `routing` (default), `group` or `direct`. |
 | download.group_id | The group for `route: group`, as in `GET /groups`; null otherwise. |
@@ -221,8 +222,8 @@ Prefer a mirror that publishes checksums.
 {% api_request patchRuntimeSettings geodata_auto_update %}
 
 `interval_hours` switches to the interval schedule and `cron` to the cron
-schedule; `enabled` alone keeps the current one. The engine chooses the default
-schedule, and may accept fewer expressions than standard cron.
+schedule; `enabled` alone keeps the current one. Use numbers, lists, ranges and
+steps. Expressions that never fire or fire more than four times a day return `400`.
 
 {% api_request patchRuntimeSettings geodata_auto_update_cron %}
 

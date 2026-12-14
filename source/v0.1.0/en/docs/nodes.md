@@ -121,7 +121,10 @@ a ``node_create`` [operation](operations.html) when it activates the change
 asynchronously; the operation's result is the created node.
 For failed activations, see [activation outcomes](errors.html#Activation-outcomes).
 
-The engine parses the share link with its own support, writes it
+Supply exactly one of `link` or `hops`. For a chain, list two to four physical
+node names from entry to exit. The engine resolves them at activation.
+
+For a single node, the engine parses the share link with its own support, writes it
 into the `node` section of its managed main source under the given name,
 advances the configuration revision and emits `generation.changed`. The link
 is not echoed; the source text returns it as written. A link the engine cannot parse returns
@@ -141,6 +144,9 @@ refresh or delete its [provider](providers.html) instead.
 
 {% api_example deleteNode 200 deleted %}
 
+A group final or exit, a chain hop or a routing final that names the node
+blocks deletion with `409`. Membership through a filter does not.
+
 Deletion removes the node's line from the managed main source and the node
 from the running groups, advances the configuration revision and emits
 `generation.changed`. It is idempotent: an unknown id returns `deleted` 0.
@@ -148,3 +154,10 @@ A server returns ``200`` once the change is active, or `202 Accepted` with
 a ``node_delete`` [operation](operations.html) when it activates the change
 asynchronously; the operation's result is the same `deleted` count.
 For failed activations, see [activation outcomes](errors.html#Activation-outcomes).
+
+## Export a share link
+
+`GET /api/v1/x-honk/nodes/{node_id}/share-link` returns credentials. Keep the
+URI out of logs. honk masks listener secrets in display names and refuses
+export if dial parameters contain them. Virtual nodes and settings that
+would not survive import return `422`.

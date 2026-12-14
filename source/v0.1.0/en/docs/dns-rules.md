@@ -20,7 +20,11 @@ The rules come from the running generation, which is the accepted
 configuration. A candidate that failed validation or has not been reloaded is
 not reflected.
 
-`request` and `response` hold the two rule lists of `dns { routing { … } }`,
+Read `routing`, `node_host` and each named resolver's `response` separately
+in declaration order. Without a `node_host` fallback, unmatched hosts remain
+unclaimed. These lists describe configuration, not the steps a query took.
+
+`request` and `response` hold the compatibility lists of `dns { routing { … } }`,
 each in evaluation order and ending with exactly one `kind: fallback` entry.
 Request rules decide how a query is resolved; response rules decide what
 happens to the answer. A fallback the configuration does not write still

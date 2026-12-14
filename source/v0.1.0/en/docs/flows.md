@@ -365,3 +365,9 @@ TCP application versus UDP resolver inputs; DNS response-policy requery;
 reload between steps; five-tuple reuse; buffer loss, eviction, and an SSE
 reconnect gap. Simulation output alone proves none
 of these runtime observations.
+
+## Socket ownership and DNS policy
+
+`input.uid` identifies the original socket owner, like `owner_uid` on a
+connection. Null means unknown. Use `lookup_id` and `attempt_id` when present
+to correlate `dns_policy` events with a lookup and its attempts.
