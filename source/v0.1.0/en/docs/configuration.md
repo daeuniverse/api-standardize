@@ -179,7 +179,7 @@ replacement before retrying.
 
 | Status and code | Meaning and action |
 |-----------------|--------------------|
-| `403 permission_denied` | Missing `control`, disabled server-wide editing, a read-only source, a replacement that sets or changes API listener settings or secrets, or, in a file store, a source path that is no longer a regular file. Do not offer writes for that source. |
+| `403 permission_denied` | Missing `control`, disabled server-wide editing, a read-only source, a replacement that sets or changes API listener settings or secrets, or, in a file store, a source path that is no longer a regular file. Do not offer whole-source writes for that source. |
 | `404 resource_not_found` | Unknown source ID. Refetch the accepted source set. |
 | `409 state_conflict` | Another configuration write is still activating and this server does not queue writes, or the stored source changed before the commit while `If-Match` still matched it; nothing is stored. Retry after the write finishes, or reconcile the changed source. |
 | `412 stale_revision` | `If-Match` does not match the stored content hash, on arrival or [at commit](#Validation-and-commit); the server stores nothing. Reconcile the changed source before retrying. Refetching the accepted snapshot alone may still return the old hash. |
@@ -361,8 +361,11 @@ not invent positions from setting names.
 
 Follow `parent_source_id` within the accepted snapshot to find the including
 file. The main source has no parent. For a non-writable source, check
-`read_only_reason` when present. If a database write failed (`store_blocked`),
-activate the head revision again to unblock writes.
+`read_only_reason` when present. `listener_secret_source` and
+`listener_secret_in_content` refuse replacement of the whole source; group, node
+and provider edits remain available, and so do the section edits described below.
+If a database write failed (`store_blocked`), activate the head revision again to
+unblock writes.
 
 Under `/api/v1/x-honk/config`:
 
@@ -376,3 +379,14 @@ Under `/api/v1/x-honk/config`:
   secrets stripped. `PATCH` sets or clears the name on that same revision.
 - `POST /revisions/{number}/activate` validates the stored configuration before
   activating it.
+- `PUT /sources/{source_id}/sections/{section}` replaces only the `routing` or
+  `dns` section of a source, or appends it when the source has none. The body is
+  `{"content": "routing { ... }"}` and holds exactly that one section; anything
+  else returns `422 unsupported_value`. `If-Match`, `Idempotency-Key` and the
+  operation response follow the source `PUT`, but the source's `writable` field
+  does not apply: a source that holds a listener secret is accepted, and the
+  secret stays as stored. A stored section that itself contains a masked value
+  returns `403 permission_denied` with reason `listener_secret_in_content`, and a
+  section declared more than once returns `409 state_conflict`.
+  `resources.config.x-honk.section_edit` lists the sections and is present only
+  while the configuration is editable.

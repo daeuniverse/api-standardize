@@ -148,7 +148,7 @@ For failed activations, see [activation outcomes](errors.html#Activation-outcome
 
 ## Edit a subscription
 
-`PATCH /api/v1/x-honk/providers/{provider_id}` edits the writable main source.
+`PATCH /api/v1/x-honk/providers/{provider_id}` edits the main source.
 Use the returned ID: a change to the fetch identity can change it. A null
 `user_agent` restores the default. An `update_interval` of zero disables
 periodic refresh. `format` describes the last accepted body, including one

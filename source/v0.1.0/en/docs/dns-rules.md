@@ -83,4 +83,4 @@ Edit DNS rules the same way as [traffic rules](rules.html#Editing): open
 `PUT /api/v1/config/sources/{source_id}`, following the
 [configuration editor flow](configuration.html#Editor-flow). Do not offer
 source editing when `source` is null or the complete editable text is
-unavailable.
+unavailable. The section edit named there covers `dns` as well.

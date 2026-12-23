@@ -59,7 +59,7 @@ filters, and errors.
 separately from invalidation events.
 `providers` advertises `can_refresh`, `can_manage` and `max_page_size`
 (1–1000); refresh requires `control` and the operation resource, and
-`can_manage` means the engine owns a writable main source and implements
+`can_manage` means the engine owns a managed main source and implements
 provider create and delete. `create_unfetched: true` means a created provider
 is not fetched until refresh. `nodes` advertises `can_manage` on the same terms
 for inline nodes. `groups` advertises the optional `can_delete`: the engine
@@ -97,7 +97,8 @@ requires `writable`, `max_bytes`, and `max_sources`.
 See [visibility](configuration.html#Visibility) for returned content and
 [editing](configuration.html#Editing) for `max_bytes`.
 
-Writing requires `control`, the server-wide switch, and a writable source.
+Replacing a whole source requires `control`, the server-wide switch, and
+`writable` on that source.
 Advertising writes also requires full validation, reload, and operation support.
 `create`, false by default, advertises `POST /config/sources` for adding a new
 source file that an include pattern loads; it is true only when `writable` is.

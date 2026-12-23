@@ -256,7 +256,7 @@ Requires `resources.groups.can_delete`; otherwise it returns
 
 Deletion removes the group's declaration from the source that declares it,
 advances the configuration revision and emits `generation.changed`. It is
-idempotent: an unknown id returns `deleted` 0. A group that no writable source
+idempotent: an unknown id returns `deleted` 0. A group that no source
 declares returns `403 permission_denied` with `details.reason`
 `not_source_owned`. A group declared more than once returns
 `409 state_conflict` with `details.reason` `declared_more_than_once` and

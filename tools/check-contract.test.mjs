@@ -2016,6 +2016,7 @@ test("engine-only capabilities, links and routes live under x-<engine>", () => {
     config_import: "/api/v1/x-honk/config/import",
     config_revisions: "/api/v1/x-honk/config/revisions",
     config_revision: "/api/v1/x-honk/config/revisions/{number}",
+    config_section_edit: "/api/v1/x-honk/config/sources/{source_id}/sections/{section}",
     node_share_link: "/api/v1/x-honk/nodes/{node_id}/share-link",
     provider_edit: "/api/v1/x-honk/providers/{provider_id}",
     runtime_usage: "/api/v1/x-honk/runtime/usage",
