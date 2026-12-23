@@ -664,7 +664,7 @@ paths:
           $ref: ./openapi.yaml#/components/responses/Unauthorized
         "403":
           $ref: ./openapi.yaml#/components/responses/Forbidden
-          description: No writable source declares the group (permission_denied, details.reason not_source_owned); nothing is removed.
+          description: No source declares the group (permission_denied, details.reason not_source_owned), or the edit would change the sources that hold a listener secret (permission_denied, details.reason as for a refused configuration write). A listener secret elsewhere in the declaring source does not prevent the delete. Nothing is removed.
         "404":
           $ref: ./openapi.yaml#/components/responses/NotFound
         "409":

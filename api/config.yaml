@@ -1143,6 +1143,76 @@ paths:
         '422': {$ref: './openapi.yaml#/components/responses/Unprocessable'}
         '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
         '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
+  /api/v1/x-honk/config/sources/{source_id}/sections/{section}:
+    parameters:
+      - name: source_id
+        in: path
+        required: true
+        description: Opaque ID of an accepted source.
+        schema: {type: string, minLength: 1}
+        example: src_main
+      - name: section
+        in: path
+        required: true
+        description: Any other name returns 404 resource_not_found.
+        schema: {type: string, enum: [routing, dns]}
+        example: routing
+    put:
+      operationId: replaceHonkConfigSection
+      summary: Replace one top-level section of a source and reload
+      description: |
+        Replaces only the bytes of the named section in the stored source, or
+        appends the section when the source has none. Every other rule follows
+        PUT /config/sources/{source_id}, except that a source holding a listener
+        secret is accepted: the source's writable field does not apply. The write
+        must leave listener-secret declarations unchanged and add no occurrence of
+        a masked value.
+      tags: [Configuration]
+      x-permission: control
+      security: [{bearerAuth: []}, {}]
+      parameters:
+        - {$ref: './openapi.yaml#/components/parameters/IfMatch'}
+        - {$ref: './openapi.yaml#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [content]
+              properties:
+                content: {type: string, description: "The complete section, header and braces included. Only whitespace may surround it, and it is dropped."}
+            examples:
+              routing:
+                value:
+                  content: |-
+                    routing {
+                      domain(suffix:example.org) -> proxy
+                      fallback: direct
+                    }
+      responses:
+        '202': {$ref: './openapi.yaml#/components/responses/OperationAccepted'}
+        '400': {$ref: './openapi.yaml#/components/responses/BadRequest'}
+        '401': {$ref: './openapi.yaml#/components/responses/Unauthorized'}
+        '403':
+          $ref: './openapi.yaml#/components/responses/Forbidden'
+          description: Editing is disabled, or a listener-secret guard refuses the edit. A stored section that holds a masked value returns details.reason listener_secret_in_content.
+        '404': {$ref: './openapi.yaml#/components/responses/NotFound'}
+        '409':
+          $ref: './openapi.yaml#/components/responses/Conflict'
+          description: state_conflict with details.reason declared_more_than_once when the source declares the section more than once, or without a reason when the configuration changed during the write; idempotency_conflict when an Idempotency-Key is reused with different bytes.
+        '412':
+          $ref: './openapi.yaml#/components/responses/ErrorResponseCommon'
+          description: stale_revision; the condition does not match the stored source bytes.
+        '413': {$ref: './openapi.yaml#/components/responses/TooLarge'}
+        '415': {$ref: './openapi.yaml#/components/responses/UnsupportedMediaType'}
+        '422':
+          $ref: './openapi.yaml#/components/responses/Unprocessable'
+          description: Content is not exactly one section of the requested name (details.field is content), or full validation of the edited configuration failed. Nothing is stored.
+        '428': {$ref: './openapi.yaml#/components/responses/PreconditionRequired'}
+        '429': {$ref: './openapi.yaml#/components/responses/RateLimited'}
+        '503': {$ref: './openapi.yaml#/components/responses/Unavailable'}
 schemas:
   EffectiveConfig:
     type: object
@@ -1238,7 +1308,8 @@ schemas:
               writes until the head revision is activated again.
               listener_secret_source: the source declares a native or Clash listener
               secret. listener_secret_in_content: the source text contains a
-              listener secret value.
+              listener secret value. The last two refuse replacement of the whole
+              source only; group, node and provider edits remain available.
         if:
           properties:
             kind:

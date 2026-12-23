@@ -584,7 +584,7 @@ paths:
     patch:
       operationId: editHonkProvider
       tags: [Providers]
-      summary: Edit a subscription declaration in the writable main source
+      summary: Edit a subscription declaration in the main source
       x-permission: control
       security: [{bearerAuth: []}, {}]
       parameters:

@@ -158,6 +158,8 @@ paths:
     $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1revisions~1{number}
   /api/v1/x-honk/config/revisions/{number}/activate:
     $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1revisions~1{number}~1activate
+  /api/v1/x-honk/config/sources/{source_id}/sections/{section}:
+    $ref: ./config.yaml#/paths/~1api~1v1~1x-honk~1config~1sources~1{source_id}~1sections~1{section}
   /api/v1/x-honk/runtime/mode:
     $ref: ./runtime.yaml#/paths/~1api~1v1~1x-honk~1runtime~1mode
   /api/v1/x-honk/runtime/usage:

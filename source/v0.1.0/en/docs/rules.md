@@ -72,6 +72,10 @@ endpoint. When `source` is non-null, use `source.source_id` to open the source a
 writability, the content-hash check, quoted `If-Match`, and reload polling.
 Do not offer source editing when the location or complete editable text is unavailable.
 
+honk can also replace only the `routing` or `dns` section, including in a source
+that holds a listener secret and is therefore not writable as a whole. See
+[stored revisions and section edits](configuration.html#Source-ancestry-and-stored-revisions).
+
 ## Byte counts and source ranges
 
 Upload and download counts cover visible userspace traffic attributed to the
