@@ -25,8 +25,10 @@ engine. Another engine may make different choices within the same rules.
 ## Password sessions in honk
 
 honk's password mode keeps at most 32 sessions; creating another expires the
-oldest. Each session lasts 12 hours.
-Another engine chooses its own limit and lifetime and reports the end in
+oldest. A session lasts 12 hours unless `auth.session_lifetime_seconds` is
+changed; the setting is kept in the state database, while a restart ends every
+session.
+Another engine chooses its own limit and default lifetime and reports the end in
 `expires_at`.
 
 ## Geodata sources in honk

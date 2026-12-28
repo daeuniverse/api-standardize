@@ -734,6 +734,8 @@ components:
       $ref: ./rules.yaml#/schemas/SourceByteRange
     DnsPipelineRules:
       $ref: ./dns.yaml#/schemas/DnsPipelineRules
+    PasswordSessionSettings:
+      $ref: ./settings.yaml#/schemas/PasswordSessionSettings
     HonkSubscriptionSettings:
       $ref: ./settings.yaml#/schemas/HonkSubscriptionSettings
   examples:
