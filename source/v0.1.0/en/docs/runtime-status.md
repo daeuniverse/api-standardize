@@ -230,6 +230,7 @@ independent, so an engine whose only setting is the log level reports
 | flows.retention_seconds | 1 to `flows.retention_seconds` | Maximum age after termination; capacity pressure may evict a flow sooner. |
 | source | | `config` while every value comes from the activated configuration, `runtime` once a PATCH overrode one. |
 | geodata | | Geodata download URLs, download route, automatic updates and checksum verification, with their own read-only `source` for the URLs; URLs are returned as written, with only listener-secret values masked. Present when `resources.geodata.configurable_sources` is true. See [Geodata](geodata.html#Configure-the-sources). |
+| auth.session_lifetime_seconds | 3600 to 7776000 | Lifetime of the password sessions issued from now on. Present in password mode. |
 | recording | | Read-only recorder state. `flows`, `logs` and `dns_log` each report `allowed`, `mode` (`auto`, `on`, `off`) and `active`, and appear when `record_flows`, `record_logs` and `record_dns_log` are listed in `fields`. `events.active` reports event capture. `grace_remaining_seconds`, when present, counts the engine's attachment grace after the last client left; which recorders follow it is engine-defined, and an engine without such a grace omits it. |
 
 The capability bounds are the engine's own limits, not the current values.
@@ -277,6 +278,13 @@ file values replace it, `overrides_persist` whether it lasts across restarts, an
 the transition table in [Geodata](geodata.html#Effective-value-and-lifetime)
 gives each case. A `geodata` patch leaves the top-level `source` unchanged and
 needs `control` and a credential.
+
+`auth.session_lifetime_seconds`, listed only in password mode, sets how long
+the sessions issued by later setup or login requests last, from 3600 (1 hour)
+to 7776000 (90 days). A live session keeps its `expires_at`. The change needs a
+credential and survives a restart.
+
+{% api_request patchRuntimeSettings session_lifetime %}
 
 ## honk mode and subscription updates
 
